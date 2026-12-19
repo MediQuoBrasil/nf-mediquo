@@ -14,6 +14,10 @@
  * Em caso de dúvida, rode `unset GAS_URL GAS_HMAC_SECRET` antes (ou abra um terminal novo).
  */
 
+import { createHash } from 'node:crypto';
+import { novoIdCorrelacao } from '../server/correlacao.js';
+import { chamarGas } from '../server/gas-client.js';
+
 /**
  * Tamanho e impressão digital (8 primeiros hex do SHA-256) do segredo local,
  * para comparar com o Apps Script sem expor o valor.
@@ -24,10 +28,6 @@ const descreverSegredoLocal = () => {
   const impressao = createHash('sha256').update(segredo, 'utf8').digest('hex').slice(0, 8);
   return `tamanho=${segredo.length} impressao=${impressao}`;
 };
-
-import { createHash } from 'node:crypto';
-import { novoIdCorrelacao } from '../server/correlacao.js';
-import { chamarGas } from '../server/gas-client.js';
 
 /**
  * @returns {Promise<number>} Código de saída do processo.
