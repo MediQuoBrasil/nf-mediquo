@@ -83,9 +83,10 @@ Confira no `appsscript.json` do editor: `"timeZone": "America/Sao_Paulo"` e `"ru
 
 ### A4. Segredo compartilhado (HMAC)
 
-1. Gere um segredo forte, uma vez só:
+1. Gere um segredo forte, uma vez só, num terminal (veja em A7 onde abrir um). Qualquer um dos dois comandos serve:
    ```bash
-   openssl rand -base64 48
+   node -e "console.log(require('crypto').randomBytes(48).toString('base64'))"   # qualquer sistema com Node
+   openssl rand -base64 48                                                       # Mac/Linux/Codespaces
    ```
    Guarde-o no cofre de senhas do setor. **Nunca** em planilha, e-mail, chat ou código.
 2. No Apps Script: **Configurações do projeto → Propriedades do script → Adicionar propriedade**:
@@ -122,21 +123,68 @@ O BFF só aceita uma `GAS_URL` no formato `https://script.google.com/macros/s/{i
 
 ### A7. Testar a ponte
 
-Na raiz do repositório, com Node 22:
+**O que este teste faz:** o arquivo `tools/ping-gas.mjs` chama o Apps Script exatamente como a Vercel vai chamar (mesmo código de `server/`), assinando com o segredo, e mostra a resposta.
 
-```bash
-GAS_URL='https://script.google.com/macros/s/…/exec' \
-GAS_HMAC_SECRET='o-segredo' \
-node tools/ping-gas.mjs
-```
+**Onde ele roda:** num **terminal**, com o código do repositório e o Node 22. **Não é na Vercel** (ela não tem terminal e ainda não há página de API para isso) **nem no site do GitHub** (ele só guarda o código). Há dois jeitos:
 
-Esperado:
+| Jeito | Precisa instalar algo? | Quando usar |
+|---|---|---|
+| **1. GitHub Codespaces** (terminal no navegador) | Não | Mais simples, se a organização permitir Codespaces |
+| **2. Seu computador** | Node 22 (https://nodejs.org, versão LTS 22) | Se o Codespaces não estiver liberado |
+
+**O que este teste NÃO confere:** as variáveis cadastradas na Vercel. Aqui você digita os valores no terminal; as da Vercel são conferidas no incremento 1, quando o login passar a chamar o Apps Script. Por isso, cadastre na Vercel **exatamente** os mesmos valores que passarem neste teste.
+
+#### Jeito 1 · GitHub Codespaces (sem instalar nada)
+
+1. Abra https://github.com/MediQuoBrasil/nf-mediquo.
+2. Botão verde **`<> Code`** → aba **Codespaces** → **Create codespace on main**.
+3. Espere abrir um editor (VS Code) no navegador. O terminal fica na parte de baixo; se não aparecer: menu **☰ → Terminal → New Terminal**. Ele já abre na raiz do repositório (`/workspaces/nf-mediquo`).
+4. Confira o Node:
+   ```bash
+   node -v
+   ```
+   Se não começar com `v22`, rode `nvm install 22` e confira de novo.
+5. Informe o endereço e o segredo e rode o teste (uma linha por vez):
+   ```bash
+   export GAS_URL='https://script.google.com/macros/s/COLE_O_ID_AQUI/exec'
+   read -rs GAS_HMAC_SECRET && export GAS_HMAC_SECRET
+   node tools/ping-gas.mjs
+   ```
+   - Na 1ª linha, cole a URL do passo A5 entre as aspas.
+   - Na 2ª linha, o terminal fica "parado": **cole o segredo e aperte Enter**. Ele não aparece na tela de propósito, e não fica no histórico.
+6. Leia o resultado (abaixo, "Como ler o resultado").
+7. Ao terminar: https://github.com/codespaces → **⋯ → Delete** no codespace, para não consumir a cota da organização.
+
+Se em **Create codespace** aparecer que a organização não permite, use o jeito 2.
+
+#### Jeito 2 · Seu computador
+
+1. Instale o **Node 22** (https://nodejs.org → versão LTS 22). Confira com `node -v`.
+2. Baixe o código: no GitHub, **`<> Code` → Download ZIP**, e descompacte. (Ou `git clone https://github.com/MediQuoBrasil/nf-mediquo`.)
+3. Abra o terminal **dentro da pasta** descompactada (a que tem `package.json`):
+   - **Windows:** abra a pasta no Explorador, clique com o botão direito num espaço vazio → **Abrir no Terminal**.
+   - **Mac:** Finder → botão direito na pasta → **Novo Terminal na Pasta**.
+4. Rode o teste:
+   - **Mac/Linux:** os mesmos comandos do passo 5 do Jeito 1.
+   - **Windows (PowerShell):**
+     ```powershell
+     $env:GAS_URL = 'https://script.google.com/macros/s/COLE_O_ID_AQUI/exec'
+     $env:GAS_HMAC_SECRET = Read-Host 'Cole o segredo'
+     node tools/ping-gas.mjs
+     ```
+5. Feche o terminal ao terminar: as variáveis somem com ele.
+
+#### Como ler o resultado
+
+Deu certo quando aparece, no fim, uma linha assim:
 
 ```
 Ponte OK: {"pong":true,"horaServidor":"19/12/2026 16:30","horaRecebimento":"19/12/2026 16:30","fuso":"America/Sao_Paulo"}
 ```
 
-A hora precisa ser a de **Brasília**. Isso confirma, de uma vez: a implantação, o segredo nos dois lados, o relógio e o fuso. Para ver os registros do lado do Google: Apps Script → **Execuções**.
+- As linhas que começam com `[2026-…] [INFO] [gas-client]` são o log técnico do teste: normais.
+- A hora precisa ser a de **Brasília**. Isso confirma, de uma vez: a implantação, o segredo nos dois lados, o relógio e o fuso.
+- Deu errado quando aparece `Falha: …` ou `Apps Script recusou: …`: procure o texto na tabela **Problemas comuns**. A linha `ID de correlação` ajuda a achar a execução no Apps Script → **Execuções**.
 
 ---
 
