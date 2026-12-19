@@ -2,15 +2,16 @@
  * @file Entrada do Web App: valida a requisição e despacha a ação.
  *
  * POST (corpo JSON, enviado como text/plain pelo navegador para evitar preflight CORS):
- *   `{acao, dados, cid}`
+ *   `{acao, dados, cid, sessao}`
  *   - `acao`: nome registrado em `obterAcoes` (ex.: 'sistema.ping').
  *   - `dados`: objeto da ação (opcional).
  *   - `cid`: ID de correlação (UUID) gerado pelo navegador, só para log.
+ *   - `sessao`: token da sessão (opcional; 64 hex). Exigido pelas ações que pedem sessão.
  * GET: diagnóstico simples (abrir a URL /exec no navegador mostra a hora do servidor).
  *
  * Sempre responde 200; o resultado vai no corpo `{ok, codigo, dados|mensagem}`.
- * Nada do que chega é confiável: identidade e permissões virão da sessão
- * validada no servidor (incremento 1). O instante é sempre o relógio do Apps Script.
+ * Nada do que chega é confiável: identidade e permissões vêm da sessão guardada
+ * no servidor e reconferida no cadastro (11_Auth.gs). O instante é sempre o relógio do Apps Script.
  */
 
 /**
@@ -26,6 +27,7 @@ const HTTP_LIMITES = Object.freeze({
 const PADROES_REQUISICAO = Object.freeze({
   ACAO: /^[a-z]+(\.[a-z][A-Za-z]*)+$/,
   CID: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+  SESSAO: /^[0-9a-f]{64}$/,
 });
 
 /**
@@ -33,12 +35,14 @@ const PADROES_REQUISICAO = Object.freeze({
  * @property {string} acao
  * @property {Record<string, unknown>} dados
  * @property {string} cid
+ * @property {string} sessao   Token ('' quando não enviado).
  */
 
 /**
  * @typedef {Object} ContextoAcao
  * @property {string} cid       ID de correlação.
  * @property {number} instante  Relógio do Apps Script no recebimento (ms).
+ * @property {string} [token]   Token da sessão enviado ('' se nenhum).
  */
 
 /**
@@ -79,12 +83,25 @@ const responderJson = (resposta) => ContentService
  */
 
 /**
+ * @typedef {Object} RegistroAcao
+ * @property {Acao} executar
+ * @property {string|null} sessao Um de REQUISITOS_SESSAO, ou `null` (ação pública).
+ */
+
+/**
  * Registro de ações. Montado na chamada (não no carregamento) para enxergar
  * funções de arquivos avaliados depois deste.
- * @returns {Readonly<Record<string, Acao>>}
+ * @returns {Readonly<Record<string, RegistroAcao>>}
  */
 const obterAcoes = () => Object.freeze({
-  'sistema.ping': acaoPing,
+  'sistema.ping': { executar: acaoPing, sessao: null },
+  'auth.login': { executar: acaoLoginProfissional, sessao: null },
+  'auth.quem': { executar: acaoQuemAcessa, sessao: REQUISITOS_SESSAO.PROF_QUEM },
+  'auth.sessao': { executar: acaoSessaoAtual, sessao: REQUISITOS_SESSAO.QUALQUER },
+  'auth.logout': { executar: acaoLogout, sessao: null },
+  'gestao.login': { executar: acaoLoginGestao, sessao: null },
+  'gestao.bloqueados': { executar: acaoListarBloqueados, sessao: REQUISITOS_SESSAO.ADMIN },
+  'gestao.desbloquear': { executar: acaoDesbloquear, sessao: REQUISITOS_SESSAO.ADMIN },
 });
 
 /**
@@ -117,12 +134,16 @@ const lerRequisicao = (e) => {
     throw new ErroPortal(CODIGOS_ERRO.REQUISICAO_INVALIDA, 'corpo não é JSON');
   }
   const dados = bruto && bruto.dados !== undefined ? bruto.dados : {};
+  const sessao = bruto && bruto.sessao !== undefined && bruto.sessao !== null ? bruto.sessao : '';
   const valida = bruto !== null && typeof bruto === 'object'
     && typeof bruto.acao === 'string' && PADROES_REQUISICAO.ACAO.test(bruto.acao)
     && typeof bruto.cid === 'string' && PADROES_REQUISICAO.CID.test(bruto.cid)
-    && dados !== null && typeof dados === 'object' && !Array.isArray(dados);
+    && dados !== null && typeof dados === 'object' && !Array.isArray(dados)
+    && typeof sessao === 'string' && (sessao === '' || PADROES_REQUISICAO.SESSAO.test(sessao));
   if (!valida) throw new ErroPortal(CODIGOS_ERRO.REQUISICAO_INVALIDA, 'requisição fora do formato');
-  return { acao: bruto.acao, dados, cid: bruto.cid };
+  return {
+    acao: bruto.acao, dados, cid: bruto.cid, sessao,
+  };
 };
 
 /**
@@ -146,7 +167,7 @@ const respostaDeErro = (erro, contexto) => {
 };
 
 /**
- * Fluxo completo de uma requisição: forma → ação registrada → execução.
+ * Fluxo completo de uma requisição: forma → ação registrada → sessão (se exigida) → execução.
  * @param {GoogleAppsScript.Events.DoPost} e
  * @returns {Resposta}
  */
@@ -163,7 +184,10 @@ const tratarRequisicao = (e) => {
       throw new ErroPortal(CODIGOS_ERRO.ACAO_DESCONHECIDA, `ação não registrada: ${requisicao.acao}`);
     }
     logTecnico('info', 'http', 'ação iniciada', contexto);
-    const dados = acoes[requisicao.acao](requisicao.dados, { cid: requisicao.cid, instante });
+    const registro = acoes[requisicao.acao];
+    const base = { cid: requisicao.cid, instante, token: requisicao.sessao };
+    const autenticado = registro.sessao === null ? {} : exigirSessao(registro.sessao, requisicao.sessao, instante);
+    const dados = registro.executar(requisicao.dados, { ...base, ...autenticado });
     logTecnico('info', 'http', 'ação concluída', { ...contexto, ms: Date.now() - instante });
     return { ok: true, codigo: 'OK', dados };
   } catch (erro) {

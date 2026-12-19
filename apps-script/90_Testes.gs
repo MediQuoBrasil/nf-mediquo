@@ -4,7 +4,8 @@
  * Como rodar: no editor, selecione `testarTudo` no menu de funções e clique em Executar.
  * O Registro de execução mostra cada falha e o resumo. Se algo falhar, a execução
  * termina com erro (fica vermelha em "Execuções").
- * Os testes não gravam em planilha; usam só chaves de cache próprias, removidas ao final.
+ * Os testes não tocam nas planilhas reais. O de bloqueio cria uma planilha temporária
+ * ("Portal NF · teste (apagar)") e a manda para a lixeira no fim; cache só com chaves próprias.
  */
 
 /**
@@ -266,6 +267,316 @@ const testesInfra = () => rodarSuite('Cache e Lock', [
   }],
 ]);
 
+/* ───────────────────────── Cadastro e credencial (spec §4.1, §5) ───────────────────────── */
+
+/** CPFs e nomes fictícios (dígitos verificadores irrelevantes aqui). */
+const CPF_TESTE = Object.freeze({
+  CLINICA: '11122233344',
+  PSICO: '01234567890',
+  PSIQ: '55566677788',
+  GESTORA: '99988877766',
+  REPETIDO: '44455566677',
+});
+
+/**
+ * Linha A–J do cadastro.
+ * @returns {Array<unknown>}
+ */
+const linhaCad = (nome, cpf, nasc, codigo, areas = '') => [
+  nome, '', 'Profissional', 31999990000, 'Contabilidade nunca emite as Nfs', 'Profissional', cpf, nasc, codigo, areas,
+];
+
+/**
+ * Abas fictícias como chegam do `lerIndiceCadastro` (datas do Sheets já em dd/mm/aaaa).
+ * @returns {AbaCadastro[]}
+ */
+const abasCadastroTeste = () => [
+  {
+    nome: 'Clínica geral',
+    linhas: [
+      linhaCad('Ana Teste  ', '111.222.333-44', '01/02/1990', '083'),
+      linhaCad('', '', '', '555'),
+      linhaCad('Sem Data', '222.333.444-55', '', '001'),
+      linhaCad('Rep Um', '444.555.666-77', '01/01/1980', '001'),
+      linhaCad('Rep Dois', '444.555.666-77', '02/02/1980', '002'),
+    ],
+  },
+  { nome: 'Psicologia', linhas: [linhaCad('Bia Teste', '012.345.678-90', '15/06/1985', '')] },
+  { nome: 'Psiquiatria', linhas: [linhaCad('Caio Teste', '555.666.777-88', '31/12/1970', 42)] },
+  {
+    nome: ABA_GESTAO,
+    linhas: [
+      linhaCad('Admin', '', '', '', 'Admin'),
+      linhaCad('Gestora Teste', '999.888.777-66', '20/03/1975', 7, 'Clínica geral; Psicologia; Inexistente'),
+    ],
+  },
+];
+
+/** @type {string[]} */
+const AREAS_TESTE = Object.freeze(['Clínica geral', 'Psicologia', 'Psiquiatria']);
+
+/**
+ * @returns {ResultadoCaso[]}
+ */
+const testesCadastro = () => {
+  const indice = indexarCadastro(abasCadastroTeste(), [...AREAS_TESTE]);
+  const avisos = indice.avisos.map((a) => `${a.codigo}@${a.aba}:${a.linha}`).sort().join(',');
+  const cred = (campo1, campo2) => lerCredencial({ campo1, campo2 });
+  const confere = (cpf, campo1, campo2) => buscarPessoa(indice, cpf).registros.some((r) => credencialConfere(r, cred(campo1, campo2)));
+
+  return rodarSuite('Cadastro e credencial', [
+    ['Normalização: CPF, nascimento e código', () => {
+      afirmarIgual(normalizarCpf('012.345.678-90'), '01234567890', 'CPF com máscara');
+      afirmarIgual(normalizarCpf(1234567890), '01234567890', 'CPF numérico');
+      afirmarIgual(normalizarCpf('123'), '', 'CPF curto');
+      afirmarIgual(normalizarNascimento('01/02/1990'), '01021990', 'data');
+      afirmarIgual(normalizarNascimento('31/02/1990'), '', 'data inexistente');
+      afirmarIgual(normalizarCodigo(42), '042', 'código numérico');
+      afirmarIgual(normalizarCodigo('083'), '083', 'código texto');
+      afirmarIgual(normalizarCodigo(''), '', 'sem código');
+    }],
+    ['Índice: trim, linhas ignoradas e avisos', () => {
+      afirmarIgual(buscarPessoa(indice, CPF_TESTE.CLINICA).registros[0].nome, 'Ana Teste', 'nome com trim');
+      afirmarIgual(buscarPessoa(indice, CPF_TESTE.REPETIDO), null, 'CPF repetido na aba fica de fora');
+      afirmarIgual(avisos, [
+        'AREA_DESCONHECIDA@Gestão:3', 'CPF_REPETIDO@Clínica geral:5', 'CPF_REPETIDO@Clínica geral:6',
+        'SEM_CPF_OU_DATA@Clínica geral:4', 'SEM_CPF_OU_DATA@Gestão:2',
+      ].join(','), 'avisos');
+    }],
+    ['Padrão 1: data em texto + código em texto', () => {
+      afirmarIgual(confere(CPF_TESTE.CLINICA, '11122233344083', '01021990083'), true, 'entra');
+      afirmarIgual(confere(CPF_TESTE.CLINICA, '11122233344', '01021990'), false, 'sem código não entra');
+      afirmarIgual(confere(CPF_TESTE.CLINICA, '11122233344083', '01021990'), false, 'código só no campo 1');
+    }],
+    ['Padrão 2: data do Sheets, sem código, CPF com zero à esquerda', () => {
+      afirmarIgual(confere(CPF_TESTE.PSICO, '01234567890', '15061985'), true, 'entra');
+      afirmarIgual(confere(CPF_TESTE.PSICO, '01234567890', '15061986'), false, 'data errada');
+    }],
+    ['Padrão 3: código numérico ganha zero à esquerda', () => {
+      afirmarIgual(confere(CPF_TESTE.PSIQ, '55566677788042', '31121970042'), true, 'entra com 042');
+      afirmarIgual(confere(CPF_TESTE.PSIQ, '5556667778842', '3112197042'), false, 'sem o zero não entra');
+    }],
+    ['Gestão: áreas da coluna J; Admin sem CPF ignorado', () => {
+      const { gestao } = buscarPessoa(indice, CPF_TESTE.GESTORA);
+      afirmarIgual(gestao.areas.join('|'), 'Clínica geral|Psicologia', 'áreas');
+      afirmarIgual(gestao.admin, false, 'não é admin');
+      afirmarIgual(credencialConfere(gestao, cred('99988877766007', '20031975007')), true, 'credencial');
+      const admin = lerAreasGestao('Admin', [...AREAS_TESTE]);
+      afirmarIgual(admin.admin && admin.areas.length === 3, true, 'Admin = todas');
+    }],
+    ['Formato de credencial inválido → CREDENCIAL_INVALIDA', () => {
+      [['123', '01021990'], ['11122233344', '0102'], ['1112223334a', '01021990']].forEach(([c1, c2]) => {
+        afirmarLanca(() => cred(c1, c2), (e) => e.codigo === 'CREDENCIAL_INVALIDA', `${c1}/${c2}`);
+      });
+    }],
+  ]);
+};
+
+/* ───────────────────────── Bloqueio (regras) ───────────────────────── */
+
+/**
+ * @returns {ResultadoCaso[]}
+ */
+const testesRegrasBloqueio = () => rodarSuite('Bloqueio (regras)', [
+  ['3 falhas seguidas bloqueiam; correta não entra depois', () => {
+    let r = registroBloqueioVazio(CPF_TESTE.PSICO);
+    const resultados = [1, 2, 3].map((t) => {
+      const d = decidirTentativa(r, false, t);
+      r = d.registro;
+      return d.resultado;
+    });
+    afirmarIgual(resultados.join(','), 'FALHA,FALHA,BLOQUEOU', 'sequência');
+    afirmarIgual(decidirTentativa(r, true, 4).resultado, 'BLOQUEADO', 'credencial correta bloqueada');
+  }],
+  ['Sucesso zera o contador', () => {
+    const duas = aplicarFalhaLogin(aplicarFalhaLogin(registroBloqueioVazio('x'), 1), 2);
+    const d = decidirTentativa(duas, true, 3);
+    afirmarIgual(d.resultado, 'SUCESSO', 'entra');
+    afirmarIgual(d.registro.tentativas, 0, 'zerou');
+    afirmarIgual(d.gravar, true, 'grava a mudança');
+    afirmarIgual(decidirTentativa(registroBloqueioVazio('x'), true, 1).gravar, false, 'sem falhas não grava');
+  }],
+  ['Desbloqueio libera e recomeça a contagem', () => {
+    let r = registroBloqueioVazio('x');
+    [1, 2, 3].forEach((t) => { r = aplicarFalhaLogin(r, t); });
+    r = aplicarDesbloqueio(r, 10, 'Admin');
+    afirmarIgual(estaBloqueado(r), false, 'liberado');
+    afirmarIgual(decidirTentativa(r, false, 11).resultado, 'FALHA', '1ª falha após desbloqueio');
+  }],
+]);
+
+/* ───────────────────────── Configuração ───────────────────────── */
+
+/**
+ * Configuração bruta válida (como vem das abas).
+ * @returns {ConfigBruta}
+ */
+const configBrutaTeste = () => {
+  const ids = {
+    [CHAVES_CONFIG.estadoId]: 'ESTADO_aaaaaaaaaaaaaaaaaaaa',
+    [CHAVES_CONFIG.logsId]: 'LOGS_aaaaaaaaaaaaaaaaaaaaaa',
+    [CHAVES_CONFIG.raizId]: 'RAIZ_aaaaaaaaaaaaaaaaaaaaaa',
+  };
+  return {
+    parametros: [...parametrosPadrao('alerta@exemplo.com'), ...parametrosDeArea([...AREAS_TESTE])]
+      .map(([chave, valor]) => [chave, ids[chave] || valor]),
+    templatesEmail: [['no_prazo', 'NFs {area} · {mes}', 'Pendentes:\n{pendentes}']],
+    siglas: [['vl'], ['ME']],
+    particulas: [['de'], ['DA']],
+    dePara: [['Psicologia', 'Clara', 'Ana Clara Minghin De Mendonça Corrêa']],
+  };
+};
+
+/**
+ * Troca o valor de uma chave da configuração bruta.
+ * @param {ConfigBruta} bruta
+ * @param {string} chave
+ * @param {string} valor
+ * @returns {ConfigBruta}
+ */
+const trocarParametro = (bruta, chave, valor) => ({
+  ...bruta,
+  parametros: bruta.parametros.map(([c, v]) => [c, c === chave ? valor : v]),
+});
+
+/**
+ * @returns {ResultadoCaso[]}
+ */
+const testesConfig = () => {
+  const areas = [...AREAS_TESTE];
+  const invalida = (bruta, rotulo) => afirmarLanca(() => validarConfig(bruta, areas), ehConfigError, rotulo);
+  return rodarSuite('Configuração', [
+    ['Configuração da instalação é válida', () => {
+      const c = validarConfig(configBrutaTeste(), areas);
+      afirmarIgual(c.areas['Clínica geral'].modeloRelatorio, 'pega_plantao', 'Clínica geral');
+      afirmarIgual(c.areas.Psicologia.ajusteManual, false, 'ajuste v1');
+      afirmarIgual(c.fila.criticoHorarios.length, 2, 'horários críticos');
+      afirmarIgual(c.siglas.join(','), 'VL,ME', 'siglas normalizadas');
+      afirmarIgual(c.email.alerta[0], 'alerta@exemplo.com', 'alerta');
+    }],
+    ['Valores inválidos → ConfigError (nunca padrão silencioso)', () => {
+      [
+        [CHAVES_CONFIG.filaInicioDiario, '8h'],
+        [CHAVES_CONFIG.filaCriticoHorarios, '12:00;25:00'],
+        [CHAVES_CONFIG.filaPorMinuto, '3'],
+        [CHAVES_CONFIG.azServico, 'abc'],
+        [CHAVES_CONFIG.emailAlerta, 'sem-arroba'],
+        [CHAVES_CONFIG.raizId, ''],
+        [CHAVES_CONFIG.pastaCicloTemplate, '{Mes}: {inicio}'],
+        [CHAVES_CONFIG.pastaCicloTemplate, '{Mes} {ano} {inicio} {fim}'],
+        ['modelo_relatorio.Psicologia', 'v9'],
+        ['ajuste_manual.Psiquiatria', 'talvez'],
+        [CHAVES_CRONOGRAMA.prazoNfHora, '18h'],
+      ].forEach(([chave, valor]) => invalida(trocarParametro(configBrutaTeste(), chave, valor), `${chave}=${valor}`));
+    }],
+    ['Área do cadastro sem modelo → ConfigError', () => {
+      afirmarLanca(() => validarConfig(configBrutaTeste(), [...areas, 'Nutrição']), ehConfigError, 'Nutrição');
+    }],
+    ['Chave repetida, template e de-para inválidos → ConfigError', () => {
+      const base = configBrutaTeste();
+      invalida({ ...base, parametros: [...base.parametros, [CHAVES_CONFIG.filaPorMinuto, '1']] }, 'repetida');
+      invalida({ ...base, templatesEmail: [['x', 'Oi {nome}', 'corpo']] }, 'placeholder desconhecido');
+      invalida({ ...base, templatesEmail: [['x', 'Oi {area', 'corpo']] }, 'chave sem par');
+      invalida({ ...base, dePara: [['Odontologia', 'A', 'B']] }, 'de-para área desconhecida');
+      invalida({ ...base, dePara: [['Psicologia', 'Clara', 'X'], ['Psicologia', 'CLARA ', 'Y']] }, 'de-para repetido');
+    }],
+    ['ConfigError vira CONFIG_INVALIDA com mensagem genérica', () => {
+      const r = respostaDeErro(new ConfigError('teste'), { cid: 'teste', acao: 'teste' });
+      afirmarIgual(r.codigo, 'CONFIG_INVALIDA', 'código');
+      afirmarIgual(r.mensagem, 'Sistema temporariamente indisponível.', 'mensagem');
+    }],
+  ]);
+};
+
+/* ───────────────────────── Sessão ───────────────────────── */
+
+/**
+ * @returns {ResultadoCaso[]}
+ */
+const testesSessao = () => {
+  const indice = indexarCadastro(abasCadastroTeste(), [...AREAS_TESTE]);
+  const t0 = Date.now();
+  const base = {
+    tipo: 'prof', cpf: CPF_TESTE.PSICO, nome: 'Bia Teste', areas: ['Psicologia'], admin: false, etapa: 'quem', area: '', quem: '',
+  };
+  const ehSessaoInvalida = (e) => e.codigo === 'SESSAO_INVALIDA';
+  const tokens = [];
+  const casos = rodarSuite('Sessão', [
+    ['Cria, lê e encerra', () => {
+      const { token } = criarSessao(base, t0);
+      tokens.push(token);
+      afirmarIgual(SESSAO.PADRAO_TOKEN.test(token), true, 'token 64 hex');
+      afirmarIgual(lerSessao(token, t0 + 1000).nome, 'Bia Teste', 'lida');
+      encerrarSessao(token);
+      afirmarLanca(() => lerSessao(token, t0 + 2000), ehSessaoInvalida, 'após logout');
+    }],
+    ['Expira em 8 h mesmo com uso', () => {
+      const { token } = criarSessao(base, t0);
+      tokens.push(token);
+      afirmarLanca(() => lerSessao(token, t0 + SESSAO.ABSOLUTA_MS + 1), ehSessaoInvalida, '8 h');
+    }],
+    ['Token ausente ou mal formado', () => {
+      afirmarLanca(() => lerSessao('', t0), ehSessaoInvalida, 'vazio');
+      afirmarLanca(() => lerSessao('a'.repeat(64), t0), ehSessaoInvalida, 'inexistente');
+    }],
+    ['Sessão pública não expõe CPF', () => {
+      afirmarIgual('cpf' in sessaoPublica({ ...base, iat: 0, renovadaEm: 0 }), false, 'sem cpf');
+    }],
+    ['Reconfere cadastro e exigências (IDOR)', () => {
+      const prof = { ...base, iat: t0, renovadaEm: t0 };
+      afirmarIgual(reconferirSessao(prof, indice).areas.join(), 'Psicologia', 'na área');
+      afirmarLanca(() => reconferirSessao({ ...prof, areas: ['Psiquiatria'] }, indice), ehSessaoInvalida, 'fora da área');
+      afirmarIgual(sessaoAtende(prof, 'prof-quem'), true, 'etapa quem');
+      afirmarIgual(sessaoAtende(prof, 'prof'), false, 'ainda sem "quem"');
+      afirmarIgual(sessaoAtende(prof, 'admin'), false, 'prof não é admin');
+      const gestora = reconferirSessao({
+        ...prof, tipo: 'gestao', cpf: CPF_TESTE.GESTORA, admin: true,
+      }, indice);
+      afirmarIgual(gestora.admin, false, 'admin vem do cadastro, não da sessão');
+      afirmarIgual(sessaoAtende(gestora, 'admin'), false, 'gestora sem Admin');
+      afirmarIgual(sessaoAtende(gestora, 'gestao'), true, 'gestão');
+    }],
+    ['HTTP: ação com sessão exige token válido', () => {
+      const cid = Utilities.getUuid().toLowerCase();
+      afirmarIgual(tratarRequisicao(eventoPost({ acao: 'auth.sessao', cid })).codigo, 'SESSAO_INVALIDA', 'sem token');
+      afirmarIgual(tratarRequisicao(eventoPost({ acao: 'auth.sessao', cid, sessao: 'xyz' })).codigo, 'REQUISICAO_INVALIDA', 'token mal formado');
+      afirmarIgual(tratarRequisicao(eventoPost({ acao: 'auth.logout', cid, sessao: 'f'.repeat(64) })).ok, true, 'logout sempre ok');
+    }],
+  ]);
+  tokens.forEach(encerrarSessao);
+  return casos;
+};
+
+/* ───────────────────────── Bloqueio (planilha temporária) ───────────────────────── */
+
+/**
+ * Ciclo completo em planilha temporária: 3 falhas → bloqueio → desbloqueio → login.
+ * @returns {ResultadoCaso[]}
+ */
+const testesBloqueioPlanilha = () => {
+  const temporaria = SpreadsheetApp.create('Portal NF · teste (apagar)');
+  temporaria.getSheets()[0].setName(ABA_BLOQUEIOS);
+  prepararEstado(temporaria);
+  const config = /** @type {ConfigPortal} */ ({ planilhas: { estadoId: temporaria.getId() } });
+  const cpf = CPF_TESTE.PSICO;
+  try {
+    return rodarSuite('Bloqueio (planilha)', [
+      ['3 falhas bloqueiam; Admin desbloqueia; login volta', () => {
+        const r = [1, 2, 3].map((t) => contarTentativa(config, cpf, false, t * 1000).resultado);
+        afirmarIgual(r.join(','), 'FALHA,FALHA,BLOQUEOU', 'falhas');
+        afirmarIgual(contarTentativa(config, cpf, true, 4000).resultado, 'BLOQUEADO', 'bloqueado');
+        afirmarIgual(listarBloqueados(config).map((b) => b.cpf).join(), cpf, 'listado (zero à esquerda preservado)');
+        afirmarIgual(desbloquearCpf(config, cpf, 'Admin Teste', 5000), true, 'desbloqueou');
+        afirmarIgual(desbloquearCpf(config, cpf, 'Admin Teste', 5001), false, 'já desbloqueado');
+        afirmarIgual(contarTentativa(config, cpf, true, 6000).resultado, 'SUCESSO', 'entra');
+        afirmarIgual(abrirAbaBloqueios(config).getLastRow(), 2, 'uma linha por CPF');
+      }],
+    ]);
+  } finally {
+    DriveApp.getFileById(temporaria.getId()).setTrashed(true);
+  }
+};
+
 /* ───────────────────────── Entrada ───────────────────────── */
 
 /**
@@ -278,6 +589,11 @@ function testarTudo() {
     ...testesCronograma(),
     ...testesHttp(),
     ...testesInfra(),
+    ...testesCadastro(),
+    ...testesRegrasBloqueio(),
+    ...testesConfig(),
+    ...testesSessao(),
+    ...testesBloqueioPlanilha(),
   ];
   const falhas = resultados.filter((r) => !r.ok);
   falhas.forEach((f) => console.error(`❌ [${f.suite}] ${f.caso} → ${f.erro}`));

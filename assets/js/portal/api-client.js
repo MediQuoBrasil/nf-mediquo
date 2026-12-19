@@ -1,8 +1,9 @@
 /**
  * @file Cliente do navegador para o Web App do Apps Script.
  *
- * Envia `{acao, dados, cid}` como `text/plain` (requisição simples: sem preflight CORS,
- * que o Apps Script não atende). O Web App responde 200 com `{ok, codigo, dados|mensagem}`;
+ * Envia `{acao, dados, cid, sessao}` como `text/plain` (requisição simples: sem preflight
+ * CORS, que o Apps Script não atende). `sessao` é o token devolvido no login (quando houver).
+ * O Web App responde 200 com `{ok, codigo, dados|mensagem}`;
  * `ok:false` é resposta de negócio (devolvida). Exceção = falha de rede/infra.
  */
 
@@ -69,15 +70,18 @@ const lerResposta = (texto) => {
  * @param {string} acao
  * @param {Record<string, unknown>} dados
  * @param {string} cid
+ * @param {string} sessao Token ('' quando não há).
  * @returns {Promise<RespostaApi>}
  */
-const tentar = async (acao, dados, cid) => {
+const tentar = async (acao, dados, cid, sessao) => {
   let resposta;
   try {
     resposta = await fetch(PORTAL_CONFIG.gasUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ acao, dados, cid }),
+      body: JSON.stringify(sessao ? {
+        acao, dados, cid, sessao,
+      } : { acao, dados, cid }),
       redirect: 'follow',
       credentials: 'omit',
       signal: AbortSignal.timeout(PORTAL_CONFIG.timeoutMs),
@@ -95,15 +99,16 @@ const tentar = async (acao, dados, cid) => {
  * Chama uma ação do Apps Script.
  * @param {string} acao             Ex.: 'sistema.ping'.
  * @param {Record<string, unknown>} [dados]
- * @param {{idempotente?: boolean}} [opcoes] Só ações idempotentes ganham novas tentativas.
+ * @param {{idempotente?: boolean, sessao?: string}} [opcoes] Só ações idempotentes ganham
+ *   novas tentativas. `sessao`: token da sessão, para ações autenticadas.
  * @returns {Promise<RespostaApi>} Inclusive `ok:false` (recusa de negócio).
  * @throws {ErroApi} Rede, HTTP ou resposta inválida.
  */
-export const chamarApi = async (acao, dados = {}, { idempotente = false } = {}) => {
+export const chamarApi = async (acao, dados = {}, { idempotente = false, sessao = '' } = {}) => {
   if (!PADRAO_ACAO.test(acao)) throw new ErroApi(`ação inválida: ${acao}`);
   const cid = crypto.randomUUID();
   const terminar = log.time(`api ${acao}`);
-  const resultado = await withRetry(() => tentar(acao, dados, cid), {
+  const resultado = await withRetry(() => tentar(acao, dados, cid, sessao), {
     label: `api ${acao}`,
     attempts: idempotente ? 3 : 1,
     baseDelayMs: 400,

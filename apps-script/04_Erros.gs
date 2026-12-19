@@ -7,7 +7,7 @@
  */
 
 /**
- * Códigos de erro devolvidos ao BFF no campo `codigo`.
+ * Códigos de erro devolvidos ao navegador no campo `codigo`.
  * @readonly
  * @enum {string}
  */
@@ -18,6 +18,10 @@ const CODIGOS_ERRO = Object.freeze({
   ACAO_DESCONHECIDA: 'ACAO_DESCONHECIDA',
   LOCK_INDISPONIVEL: 'LOCK_INDISPONIVEL',
   ERRO_INTERNO: 'ERRO_INTERNO',
+  CREDENCIAL_INVALIDA: 'CREDENCIAL_INVALIDA',
+  BLOQUEADO: 'BLOQUEADO',
+  SESSAO_INVALIDA: 'SESSAO_INVALIDA',
+  PROIBIDO: 'PROIBIDO',
 });
 
 /** @type {Readonly<Record<string, string>>} */
@@ -28,6 +32,10 @@ const MENSAGENS_USUARIO = Object.freeze({
   [CODIGOS_ERRO.ACAO_DESCONHECIDA]: 'Requisição inválida.',
   [CODIGOS_ERRO.LOCK_INDISPONIVEL]: 'Sistema ocupado. Tente novamente em instantes.',
   [CODIGOS_ERRO.ERRO_INTERNO]: 'Falha inesperada. Tente novamente.',
+  [CODIGOS_ERRO.CREDENCIAL_INVALIDA]: 'CPF, data de nascimento ou código incorretos.',
+  [CODIGOS_ERRO.BLOQUEADO]: 'Acesso bloqueado. Procure a gestão.',
+  [CODIGOS_ERRO.SESSAO_INVALIDA]: 'Sua sessão terminou. Entre novamente.',
+  [CODIGOS_ERRO.PROIBIDO]: 'Acesso não permitido.',
 });
 
 /**

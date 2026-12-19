@@ -728,3 +728,153 @@ body::before {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ★ ─── Portal de NF: login, sessão e gestão ──────────────── */
+
+.container-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.loading-note {
+  text-align: center;
+  font-size: 0.88rem;
+  color: var(--color-text-muted);
+}
+
+/* Campos (base: .field-* do style.css de referência) */
+.field-group { margin-bottom: 1.35rem; }
+
+.field-label {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--color-text);
+  margin-bottom: 0.4rem;
+}
+
+.field-input {
+  width: 100%;
+  padding: 0.72rem 0.9rem;
+  font-family: var(--font-body);
+  font-size: 0.95rem;
+  letter-spacing: 0.04em;
+  color: var(--color-text);
+  background: var(--color-input-bg);
+  border: 1.5px solid var(--color-input-border);
+  border-radius: var(--radius-sm);
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.field-input:focus {
+  border-color: var(--color-input-focus);
+  box-shadow: 0 0 0 3px rgba(var(--color-primary-rgb), 0.15);
+}
+
+.field-input.field-error-state,
+.tab-toggle.field-error-state {
+  border-color: var(--color-danger);
+  box-shadow: 0 0 0 3px rgba(229, 69, 96, 0.1);
+}
+
+.field-hint {
+  display: block;
+  margin-top: 0.3rem;
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+}
+
+.field-error {
+  display: block;
+  min-height: 1.2rem;
+  margin-bottom: 0.6rem;
+  font-size: 0.82rem;
+  color: var(--color-danger);
+}
+
+.btn-primary {
+  padding: 0.85rem 1.2rem;
+  color: #fff;
+  background: linear-gradient(135deg, var(--color-primary), var(--color-primary-soft));
+  box-shadow: 0 2px 10px rgba(var(--color-primary-rgb), 0.3);
+}
+
+.btn-primary:hover:not(:disabled) {
+  box-shadow: 0 4px 18px rgba(var(--color-primary-rgb), 0.45);
+  transform: translateY(-1px);
+}
+
+.btn-block { width: 100%; }
+
+.choice-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.session-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.session-head .section-title { margin-bottom: 0; }
+
+.session-name {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.session-sub {
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
+}
+
+.alert-banner.alert-info {
+  color: var(--color-accent);
+  background: rgba(var(--color-primary-rgb), 0.08);
+  border-left-color: var(--color-accent);
+}
+
+.bloqueio-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bloqueio-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.bloqueio-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.bloqueio-meta {
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+}
+
+.bloqueio-vazio {
+  font-size: 0.88rem;
+  color: var(--color-text-muted);
+}
+
+.container-stack .section-title { margin-bottom: 0.9rem; }

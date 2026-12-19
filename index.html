@@ -1,1 +1,80 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Portal de notas fiscais dos profissionais MediQuo.">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <title>Portal de NF · MediQuo</title>
+  <link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700&family=Outfit:wght@500;600;700&display=swap">
+  <link rel="stylesheet" href="/assets/css/style.css">
+  <script type="module" src="/assets/js/portal/app-profissional.js"></script>
+</head>
+<body>
 
+  <button type="button" class="theme-toggle" id="themeToggle" aria-label="Alternar tema claro/escuro">
+    <svg id="iconMoon" class="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+    <svg id="iconSun" class="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+  </button>
+
+  <main class="container container-stack">
+
+    <header class="header">
+      <div class="header-glow" aria-hidden="true"></div>
+      <h1 class="header-title">Portal de NF</h1>
+      <p class="header-sub">Valores do ciclo e envio da nota fiscal.</p>
+    </header>
+
+    <div class="alert-banner" id="alerta" role="alert" hidden></div>
+    <p class="loading-note" id="carregando"><span class="spinner spinner-inline" aria-hidden="true"></span>Carregando…</p>
+
+    <section class="card form-card" id="telaLogin" aria-labelledby="tituloLogin" hidden>
+      <h2 class="section-title" id="tituloLogin">Entrar</h2>
+      <form id="formLogin" novalidate>
+        <div class="field-group">
+          <label class="field-label" for="campo1">CPF</label>
+          <input class="field-input" id="campo1" type="text" inputmode="numeric" autocomplete="off" maxlength="30" aria-describedby="dica1" spellcheck="false">
+          <span class="field-hint" id="dica1">Só números. Se você tem código de acesso, digite-o logo depois do CPF.</span>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="campo2">Data de nascimento</label>
+          <input class="field-input" id="campo2" type="text" inputmode="numeric" autocomplete="off" maxlength="30" aria-describedby="dica2" spellcheck="false">
+          <span class="field-hint" id="dica2">ddmmaaaa, só números. Com código de acesso, digite-o logo depois da data.</span>
+        </div>
+        <span class="field-error" id="erroLogin" aria-live="polite"></span>
+        <button type="submit" class="btn btn-primary btn-block" id="btnEntrar">Entrar</button>
+      </form>
+    </section>
+
+    <section class="card form-card" id="telaQuem" aria-labelledby="tituloQuem" hidden>
+      <div id="blocoArea" hidden>
+        <h2 class="section-title">Área</h2>
+        <div class="tab-toggle" id="areasQuem" role="group" aria-label="Área"></div>
+      </div>
+      <h2 class="section-title" id="tituloQuem">Quem está acessando?</h2>
+      <div class="choice-stack" id="opcoesQuem"></div>
+    </section>
+
+    <section class="card form-card" id="telaPainel" aria-live="polite" hidden>
+      <div class="session-head">
+        <div>
+          <p class="session-name" id="painelNome"></p>
+          <p class="session-sub" id="painelDetalhe"></p>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" id="btnSair">Sair</button>
+      </div>
+      <p class="session-sub">Em breve: valores do ciclo e envio da nota fiscal.</p>
+    </section>
+
+  </main>
+
+  <footer class="footer">
+    MediQuo · Portal de NF · <span id="yearFooter"></span>
+  </footer>
+
+</body>
+</html>

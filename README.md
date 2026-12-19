@@ -27,17 +27,22 @@ Diagnóstico: acrescente `?debug=1` à URL para logs detalhados no console (dado
 
 **Como configurar: ver [`CONFIGURACAO.md`](CONFIGURACAO.md).**
 
-Especificação: `docs/fase1-proposta-portal-financeiro.md` (projeto "Verificador NF"), implementada em incrementos (seção 17). Estado: **incremento 0** (fundação). O verificador está em `/verificador/`; a raiz `/` recebe a tela do profissional no incremento 3.
+Especificação: `docs/fase1-proposta-portal-financeiro.md` (projeto "Verificador NF"), implementada em incrementos (seção 17). Estado: **incremento 1** (configuração, cadastro, login, bloqueio, sessão e logs de login). O verificador está em `/verificador/`; a raiz `/` tem o login do profissional e `/gestao/` o login da gestão. O painel do profissional por situação entra no incremento 3.
 
 ```
 apps-script/                 Backend (Web App + Sheets/Drive). Arquivos .gs colados no projeto
                              vinculado à planilha "Portal NF · Configuração". Fora do deploy da Vercel.
 apps-script/90_Testes.gs     Testes: rodar testarTudo() no editor do Apps Script.
 assets/js/config/portal.js   Configuração pública (URL /exec do Web App). Sem segredos.
-assets/js/portal/            Código do portal no navegador (api-client.js chama o Web App).
+assets/js/portal/            Portal no navegador: api-client (chama o Web App), sessão, login,
+                             "Quem está acessando?", painel. Entrada: app-profissional.js.
+assets/js/gestao/            Gestão: escolha da área, desbloqueio (Admin). Entrada: app-gestao.js.
+index.html · gestao/index.html  Páginas do profissional e da gestão.
 ```
 
 O navegador chama o Web App direto (sem funções na Vercel e sem segredos na Vercel).
+
+**Sessão:** como o Apps Script não emite cookie `HttpOnly`, a sessão é um token aleatório de 256 bits guardado no `CacheService` do servidor (30 min de inatividade, 8 h no máximo, logout apaga). O navegador guarda só o token, no `sessionStorage` da aba. Toda ação reconfere a pessoa e a área no cadastro atual.
 
 ---
 
@@ -152,7 +157,8 @@ Se o passo 3 for esquecido, a página não carrega (a CSP bloqueia o import map)
 ## Estrutura
 
 ```
-index.html                     Raiz do portal (tela do profissional, incremento 3)
+index.html                     Portal: login do profissional (painel completo no incremento 3)
+gestao/index.html              Portal: login da gestão e desbloqueio de CPF (Admin)
 verificador/index.html         Verificador: página + import map (versões fixas + SRI)
 vercel.json                    CSP e cabeçalhos de segurança
 assets/css/style.css           Design system (base: style.css de referência)
