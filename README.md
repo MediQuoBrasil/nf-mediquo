@@ -25,6 +25,8 @@ Diagnóstico: acrescente `?debug=1` à URL para logs detalhados no console (dado
 
 ## Portal Financeiro de NF (em construção)
 
+**Como configurar (Google, Apps Script e Vercel): ver [`CONFIGURACAO.md`](CONFIGURACAO.md).**
+
 Especificação: `docs/fase1-proposta-portal-financeiro.md` (projeto "Verificador NF"). Implementado em incrementos (seção 17); este repositório está no **incremento 0** (fundação). O verificador público já está em `/verificador/`; a raiz `/` recebe a tela do profissional no incremento 3.
 
 ```
