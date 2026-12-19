@@ -1,0 +1,195 @@
+# NF · MediQuo
+
+Repositório do **Portal Financeiro de NF** (em construção, ver seção abaixo) e do **Verificador de NF**, publicado em `/verificador/` (https://nf-mediquo.vercel.app/verificador/).
+
+## Verificador de NF
+
+Webapp 100% front-end que confere se as notas fiscais de serviço (NFS-e) foram emitidas para o **tomador correto** — MEDIQUO SAUDE CONECTADA LTDA, CNPJ 38.545.772/0001-81, Rua Santa Rita Durão, 20, Sala 801, Funcionários, Belo Horizonte/MG, CEP 30140-110 —, se a **competência** está no mesmo mês da emissão da NFS-e, se as **retenções federais** (PIS, COFINS, CSLL e IRRF = 6,15%) estão corretas e se o **ISS está retido** quando o prestador é de Belo Horizonte/MG.
+
+O profissional arrasta vários PDFs de uma vez e recebe, para cada arquivo, o status **Sem erro**, **Erro encontrado em …**, **Revisar** ou **Falha**, com o detalhe campo a campo (esperado × encontrado). Os PDFs **nunca saem do navegador**.
+
+---
+
+## Deploy (GitHub + Vercel)
+
+1. Suba o conteúdo desta pasta para um repositório no GitHub.
+2. Na Vercel: **Add New → Project → Import** o repositório.
+3. Framework Preset: **Other**. Sem build command, sem output directory (raiz).
+4. Deploy. Os cabeçalhos de segurança (CSP etc.) vêm do `vercel.json`.
+
+Para testar localmente: `npx serve .` (ou qualquer servidor estático) e abra `http://localhost:3000/verificador/`. Abrir o `verificador/index.html` direto pelo `file://` não funciona (módulos ES exigem HTTP).
+
+Diagnóstico: acrescente `?debug=1` à URL para logs detalhados no console (dados numéricos sensíveis são mascarados).
+
+---
+
+## Portal Financeiro de NF (em construção)
+
+Especificação: `docs/fase1-proposta-portal-financeiro.md` (projeto "Verificador NF"). Implementado em incrementos (seção 17); este repositório está no **incremento 0** (fundação). O verificador público já está em `/verificador/`; a raiz `/` recebe a tela do profissional no incremento 3.
+
+```
+apps-script/   Projeto clasp do backend (Web App + Sheets/Drive). Fora do deploy da Vercel.
+server/        Módulos do BFF (Vercel Functions, Node 22): env, erros, correlação, cliente HMAC.
+tests/         node --test (sem dependências). Fixtures reais ficam fora do Git (tests/fixtures/).
+```
+
+- Testes: `npm test` (Node 22). O `20_Cronograma.gs` é puro e roda no Node via `vm`.
+- Vercel (Settings → Environment Variables): `GAS_URL` (`https://script.google.com/macros/s/{id}/exec`) e `GAS_HMAC_SECRET` (≥ 32 caracteres, ex.: `openssl rand -base64 48`).
+- Apps Script (Project Settings → Script Properties): `GAS_HMAC_SECRET` com o **mesmo** valor.
+- Deploy do Apps Script: copie `apps-script/.clasp.json.example` para `apps-script/.clasp.json`, preencha o `scriptId` e rode `npx @google/clasp push` dentro de `apps-script/`. Implante como Web App: executar como **eu** (conta operacional), acesso **qualquer pessoa**.
+- Verificação da ponte: a ação `sistema.ping` devolve a hora do servidor em São Paulo.
+
+---
+
+## Como funciona
+
+```
+PDF ──► file-guard (extensão, tamanho, assinatura %PDF-)
+    ──► pdf.js: texto digital por página, reconstruído em linhas (x/y)
+         └─ página sem texto (escaneada)? ──► render em canvas ──► Tesseract.js (por)
+         └─ cada linha guarda também a posição x das colunas (rótulo × valor em grade)
+    ──► recorte da seção do TOMADOR (cabeçalho de início/fim)
+    ──► verificações por campo + competência × emissão
+         + retenções federais + ISS retido (prestador BH) ──► veredito
+```
+
+| Campo | Obrigatório | Como é verificado |
+|---|---|---|
+| Razão social | sim | Busca aproximada (Levenshtein) por "MEDIQUO SAUDE CONECTADA" |
+| CNPJ | sim | Sequência de dígitos da seção (imune a máscara/espaços); detecta CPF e CNPJ alfanumérico |
+| Endereço | sim | Busca aproximada por "SANTA RITA DURAO" (expande "R.", "Sta") |
+| Município | sim | "BELO HORIZONTE" ou código IBGE 3106200 |
+| Número | se existir | Número logo após o logradouro ou após o rótulo "Número" |
+| Complemento | se existir | Token "801" (Sala 801, SL 801…) |
+| Bairro | se existir | "Funcionários" / "Funcionarios" |
+| UF | se existir | Token "MG"; acusa outra UF junto ao rótulo ou município |
+| CEP | se existir | 30140-110, 30.140-110 ou 30140110 |
+| Competência | sim | Mesmo mês/ano da data de emissão da NFS-e (o dia pode diferir) — ver abaixo |
+| PIS · COFINS · CSLL · IRRF | se destacados | 0,65% · 3% · 1% · 1,5% do valor do serviço — ver abaixo |
+| Retenções federais (total) | sim* | 6,15% do valor do serviço (*não se aplica a optante do Simples Nacional) |
+| ISS retido | se prestador de BH | Prestador com endereço em Belo Horizonte/MG → ISS retido pelo tomador |
+
+**Status por campo:** `ok`, `erro` (divergente), `alerta` (grafia diferente ou leitura OCR inconclusiva → "Revisar") e `ausente` (campo opcional não informado — neutro).
+
+### Competência × emissão
+
+| Competência da NFS-e | Data e hora da emissão da NFS-e | Resultado |
+|---|---|---|
+| 21/09/2026 | 21/09/2026 16:22:09 | Sem erro |
+| 20/09/2026 | 21/09/2026 12:21:05 | Sem erro |
+| 21/08/2026 | 21/09/2026 16:22:09 | **Erro** |
+
+Metodologia (`validation/date-fields.js`): reconhece todas as datas do documento (`dd/mm/aaaa`, `mm/aaaa`, `aaaa-mm-dd`, `setembro/2026`) e classifica cada uma pelas palavras que a antecedem — na mesma coluna, na coluna vizinha ou, em layouts em grade (DANFSe), na linha de cima (mesma coluna ou mesma ordem). Rótulos reconhecidos: "Competência da NFS-e", "Competência", "Data do fato gerador", "Data e Hora da emissão da NFS-e", "Emissão da NFS-e", "Data de emissão", "Emitida em" e variações. A emissão da DPS/RPS e o "Local de emissão" são descartados.
+
+- **Emissão não localizada:** a competência é comparada com o **mês atual** (em outubro, precisa ser `xx/10`).
+- **Competência não localizada:** "Revisar".
+- **Leitura por OCR com mês divergente:** "Revisar" (o OCR pode trocar dígitos), não "Erro".
+
+### Retenções federais (frente 3)
+
+Referência: planilha `Cálculo_Impostos.xlsx`. Os valores esperados são calculados em centavos sobre o **valor do serviço** e arredondados ao centavo.
+
+| NF de R$ 1.000,00 | PIS 0,65% | COFINS 3% | CSLL 1% | IRRF 1,5% | Total 6,15% | Líquido |
+|---|---|---|---|---|---|---|
+| Esperado | R$ 6,50 | R$ 30,00 | R$ 10,00 | R$ 15,00 | R$ 61,50 | R$ 938,50 |
+
+- **Tributos separados:** cada um tem de bater com a sua alíquota, e os quatro precisam estar presentes (um faltando = erro).
+- **Retenção em soma:** basta o total ("Retenções Federais") bater 6,15%. Havendo separados **e** total, ambos são conferidos.
+- **DANFSe Nacional — aprovação automática:** "Descrição Contrib. Sociais - Retidas: **0 - PIS/COFINS/CSLL Não Retidos**" aprova a nota na análise de impostos, qualquer que seja o prestador. Ex.: `ISS_corrigido.pdf`.
+- **DANFSe Nacional com retenção:** o retido aparece somado em "Contribuições Sociais - Retidas" (conferido como 4,65% = 0,65 + 3 + 1), mais o IRRF. Os campos "PIS/COFINS - Débito Apuração Própria" são o valor recolhido pelo próprio prestador (não retido) e não entram na conta.
+- **Sem nenhuma retenção:** erro — exceto se o prestador for **optante do Simples Nacional**, caso em que a regra não se aplica (IN RFB 1.234/2012 e IN SRF 765/2007).
+- **Tolerância:** 1 centavo por tributo (arredondamento × truncamento do emissor); 2 centavos em somas. O total também é aceito quando é exatamente a soma dos tributos destacados e todos estão corretos.
+- **Valor do serviço não localizado** ou **nenhum campo de retenção localizado:** "Revisar".
+
+| Exemplo | Resultado |
+|---|---|
+| `Imposto_Errado.pdf` — base R$ 660,00, COFINS R$ 6,60 (1%), total R$ 27,39 | **Erro** em COFINS (esperado R$ 19,80) e Retenções federais (esperado R$ 40,59) |
+| `Imposto_Corrigido.pdf` — COFINS R$ 19,80, total R$ 40,59 | Impostos sem erro |
+
+### ISS retido (frente 4)
+
+Somente quando o **prestador** tem endereço em **Belo Horizonte/MG** (nome do município ou código IBGE 3106200 na seção do prestador) a retenção do ISS é obrigatória. Para qualquer outro município, o resultado é apenas informativo.
+
+- A seção do prestador vai do cabeçalho do prestador até o início da seção do tomador — o endereço da MediQuo (também em BH) nunca é confundido com o do prestador.
+- Formatos de retenção reconhecidos: "Retenção do ISSQN: Não Retido / Retido pelo Tomador" (DANFSe), "ISSQN a Reter ( ) Sim (X) Não", "ISS Retido (R$)" com valor, e a frase "o ISSQN … foi retido pelo Tomador".
+
+| Exemplo | Resultado |
+|---|---|
+| `ISS_errado.pdf` — prestador em BH, "Não Retido" | **Erro** em ISS retido |
+| `ISS_corrigido.pdf` — prestador em BH, "Retido pelo Tomador" | Sem erro |
+
+### Rótulo × valor em layouts em grade
+
+Os valores de impostos ficam em tabelas (rótulo numa linha, valor na de baixo). Cada linha reconstruída guarda a posição horizontal das colunas, e o valor é a célula logo abaixo **na mesma faixa horizontal do rótulo** (`validation/labeled-values.js`). Isso funciona mesmo quando uma célula está vazia (Santos: 10 rótulos × 9 valores) ou quando o título da seção ocupa a primeira coluna (DANFSe). No OCR as posições são aproximadas, então vale a ordem da coluna.
+
+Layouts testados: DANFSe do Padrão Nacional (rótulos em grade, valor na linha de baixo) e NFS-e da Prefeitura de BH (rótulo e valor na mesma linha). A pasta `exemplos/` traz PDFs sintéticos (dados fictícios) cobrindo acertos, erros e notas escaneadas.
+
+---
+
+## Manutenção
+
+| Quero… | Arquivo |
+|---|---|
+| Alterar os dados oficiais do tomador | `assets/js/config/tomador.js` |
+| Suportar um novo layout/rótulo de prefeitura | `assets/js/config/layout-terms.js` |
+| Reconhecer um novo rótulo de competência/emissão | `DATE_LABEL_TERMS` em `assets/js/config/layout-terms.js` |
+| Alterar alíquotas, tolerância ou o município do ISS retido | `assets/js/config/tributos.js` |
+| Reconhecer um novo rótulo de imposto, valor do serviço, ISS ou Simples | `VALUE_LABELS` em `assets/js/config/layout-terms.js` |
+| Ajustar limites (nº de arquivos, tamanho, páginas de OCR, tolerância) | `assets/js/config/app.js` |
+
+### Atualizar a versão do pdf.js ou do Tesseract.js
+
+1. Altere a URL no import map do `verificador/index.html` **e** os recursos auxiliares em `config/app.js`.
+2. Recalcule o hash SRI da biblioteca:
+   `curl -s <URL> | openssl dgst -sha384 -binary | openssl base64 -A`
+   e atualize o campo `integrity` do import map.
+3. Recalcule o hash CSP do import map: `node tools/import-map-hash.mjs` e substitua o `sha256-…` em `script-src` no `vercel.json`.
+
+Se o passo 3 for esquecido, a página não carrega (a CSP bloqueia o import map) — falha segura.
+
+---
+
+## Estrutura
+
+```
+index.html                     Raiz do portal (tela do profissional, incremento 3)
+verificador/index.html         Verificador: página + import map (versões fixas + SRI)
+vercel.json                    CSP e cabeçalhos de segurança
+assets/css/style.css           Design system (base: style.css de referência)
+assets/js/
+  main.js                      Inicialização e ligação dos componentes
+  app/store.js                 Estado em memória dos arquivos
+  app/processor.js             Fila sequencial de análise
+  config/                      Dados do tomador, vocabulário dos layouts, limites
+  core/                        Leitura de PDF, OCR, normalização, datas, logs, retry, erros
+  validation/                  Seções do tomador/prestador, regras por campo, competência,
+                               retenções federais, ISS retido, veredito
+  ui/                          Tema, toast, upload, resumo, cartões, dados de referência
+  export/csv-export.js         Relatório CSV (Excel pt-BR)
+tools/import-map-hash.mjs      Gera o hash CSP do import map
+exemplos/                      PDFs de teste (não vão para o deploy)
+```
+
+---
+
+## Segurança
+
+- **Processamento local:** nenhum PDF ou dado extraído é enviado ou armazenado; ao fechar a aba, tudo some.
+- **Sem XSS:** nome de arquivo e texto do PDF entram no DOM apenas via `textContent`.
+- **CSP restritiva** (`default-src 'none'`), apenas `self`, jsDelivr e Google Fonts; `frame-ancestors 'none'`.
+- **Supply chain:** versões fixas e SRI (import map `integrity`) para pdf.js e Tesseract.js.
+- **pdf.js endurecido:** `isEvalSupported: false` (mitiga CVE-2024-4367), XFA desativado.
+- **CSV seguro:** células iniciadas por `= + - @` são neutralizadas (CSV injection).
+- **Logs** sem conteúdo das notas; sequências numéricas longas mascaradas.
+
+> Esta é uma ferramenta de **autoconferência** para o profissional. Por rodar no navegador, ela não é um controle fiscal: se a verificação precisar **bloquear** o envio de notas (ex.: no fluxo de pagamento), a mesma regra deve ser executada também no servidor (ex.: Apps Script recebendo o PDF), pois validações no cliente podem ser contornadas.
+
+## Limitações conhecidas
+
+- Lê até 5 páginas por PDF e aplica OCR em no máximo 2 (configurável).
+- Um PDF com várias notas é avaliado pela primeira seção de tomador encontrada (e pela primeira competência/emissão e primeiros valores de impostos).
+- Em notas escaneadas, tabelas de impostos podem ser fragmentadas pelo OCR: divergências e campos não lidos viram "Revisar". Município do prestador não lido pelo OCR também vira "Revisar" na regra do ISS.
+- Os PDFs sintéticos de `exemplos/` não têm campos de impostos nem de ISS: neles essas duas regras aparecem como "Revisar". Use as notas reais anexadas ao projeto como referência das frentes 3 e 4.
+- OCR depende da qualidade do escaneamento; leituras duvidosas viram "Revisar", não "Sem erro".
+- O fallback "mês atual" usa o relógio do computador do profissional: uma nota de setembro conferida em outubro **sem data de emissão legível** aparece como erro.
+- Primeira nota escaneada da sessão baixa o modelo de OCR (~1,4 MB, depois fica em cache no navegador).

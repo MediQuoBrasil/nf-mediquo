@@ -1,0 +1,5 @@
+node_modules/
+.vercel/
+.env*
+apps-script/.clasp.json
+tests/fixtures/
