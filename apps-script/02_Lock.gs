@@ -20,7 +20,7 @@ const comLockDoScript = (etapa, operacao, esperaMs = LOCK_ESPERA_PADRAO_MS) => {
   const lock = LockService.getScriptLock();
   const inicio = Date.now();
   if (!lock.tryLock(esperaMs)) {
-    logTecnico('warn', 'lock', 'lock não obtido', { etapa, esperaMs });
+    logTecnico('warn', 'lock', 'lock não obtido', { operacao: etapa, esperaMs });
     throw new ErroPortal(CODIGOS_ERRO.LOCK_INDISPONIVEL, `lock não obtido: ${etapa}`);
   }
   const esperouMs = Date.now() - inicio;
@@ -28,6 +28,6 @@ const comLockDoScript = (etapa, operacao, esperaMs = LOCK_ESPERA_PADRAO_MS) => {
     return operacao();
   } finally {
     lock.releaseLock();
-    logTecnico('info', 'lock', 'lock liberado', { etapa, esperouMs, totalMs: Date.now() - inicio });
+    logTecnico('info', 'lock', 'lock liberado', { operacao: etapa, esperouMs, totalMs: Date.now() - inicio });
   }
 };
