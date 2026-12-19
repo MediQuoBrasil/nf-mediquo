@@ -25,21 +25,19 @@ Diagnóstico: acrescente `?debug=1` à URL para logs detalhados no console (dado
 
 ## Portal Financeiro de NF (em construção)
 
-**Como configurar (Google, Apps Script e Vercel): ver [`CONFIGURACAO.md`](CONFIGURACAO.md).**
+**Como configurar: ver [`CONFIGURACAO.md`](CONFIGURACAO.md).**
 
-Especificação: `docs/fase1-proposta-portal-financeiro.md` (projeto "Verificador NF"). Implementado em incrementos (seção 17); este repositório está no **incremento 0** (fundação). O verificador público já está em `/verificador/`; a raiz `/` recebe a tela do profissional no incremento 3.
+Especificação: `docs/fase1-proposta-portal-financeiro.md` (projeto "Verificador NF"), implementada em incrementos (seção 17). Estado: **incremento 0** (fundação). O verificador está em `/verificador/`; a raiz `/` recebe a tela do profissional no incremento 3.
 
 ```
-apps-script/   Projeto clasp do backend (Web App + Sheets/Drive). Fora do deploy da Vercel.
-server/        Módulos do BFF (Vercel Functions, Node 22): env, erros, correlação, cliente HMAC.
-tests/         node --test (sem dependências). Fixtures reais ficam fora do Git (tests/fixtures/).
+apps-script/                 Backend (Web App + Sheets/Drive). Arquivos .gs colados no projeto
+                             vinculado à planilha "Portal NF · Configuração". Fora do deploy da Vercel.
+apps-script/90_Testes.gs     Testes: rodar testarTudo() no editor do Apps Script.
+assets/js/config/portal.js   Configuração pública (URL /exec do Web App). Sem segredos.
+assets/js/portal/            Código do portal no navegador (api-client.js chama o Web App).
 ```
 
-- Testes: `npm test` (Node 22). O `20_Cronograma.gs` é puro e roda no Node via `vm`.
-- Vercel (Settings → Environment Variables): `GAS_URL` (`https://script.google.com/macros/s/{id}/exec`) e `GAS_HMAC_SECRET` (≥ 32 caracteres, ex.: `openssl rand -base64 48`).
-- Apps Script (Project Settings → Script Properties): `GAS_HMAC_SECRET` com o **mesmo** valor.
-- Deploy do Apps Script: copie `apps-script/.clasp.json.example` para `apps-script/.clasp.json`, preencha o `scriptId` e rode `npx @google/clasp push` dentro de `apps-script/`. Implante como Web App: executar como **eu** (conta operacional), acesso **qualquer pessoa**.
-- Verificação da ponte: a ação `sistema.ping` devolve a hora do servidor em São Paulo.
+O navegador chama o Web App direto (sem funções na Vercel e sem segredos na Vercel).
 
 ---
 
