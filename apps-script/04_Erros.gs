@@ -22,6 +22,22 @@ const CODIGOS_ERRO = Object.freeze({
   BLOQUEADO: 'BLOQUEADO',
   SESSAO_INVALIDA: 'SESSAO_INVALIDA',
   PROIBIDO: 'PROIBIDO',
+  RELATORIO_INVALIDO: 'RELATORIO_INVALIDO',
+  CONFERENCIA_MUDOU: 'CONFERENCIA_MUDOU',
+  OK_BLOQUEADO: 'OK_BLOQUEADO',
+  PUBLICACAO_EM_ANDAMENTO: 'PUBLICACAO_EM_ANDAMENTO',
+  REENVIO_SEM_JUSTIFICATIVA: 'REENVIO_SEM_JUSTIFICATIVA',
+  REENVIO_FORA_DO_PRAZO: 'REENVIO_FORA_DO_PRAZO',
+  REENVIO_BLOQUEADO: 'REENVIO_BLOQUEADO',
+  PRAZO_NF_PASSOU: 'PRAZO_NF_PASSOU',
+  ARQUIVO_INVALIDO: 'ARQUIVO_INVALIDO',
+  NF_FORA_DO_PRAZO: 'NF_FORA_DO_PRAZO',
+  NF_SEM_VALOR: 'NF_SEM_VALOR',
+  NF_JA_RECEBIDA: 'NF_JA_RECEBIDA',
+  NF_REPETIDA: 'NF_REPETIDA',
+  NF_TRAVADA: 'NF_TRAVADA',
+  NF_NAO_TRAVADA: 'NF_NAO_TRAVADA',
+  FALHA_GRAVACAO: 'FALHA_GRAVACAO',
 });
 
 /** @type {Readonly<Record<string, string>>} */
@@ -36,6 +52,22 @@ const MENSAGENS_USUARIO = Object.freeze({
   [CODIGOS_ERRO.BLOQUEADO]: 'Acesso bloqueado. Procure a gestão.',
   [CODIGOS_ERRO.SESSAO_INVALIDA]: 'Sua sessão terminou. Entre novamente.',
   [CODIGOS_ERRO.PROIBIDO]: 'Acesso não permitido.',
+  [CODIGOS_ERRO.RELATORIO_INVALIDO]: 'Relatório fora do formato esperado para a área. Confira o arquivo.',
+  [CODIGOS_ERRO.CONFERENCIA_MUDOU]: 'O relatório mudou desde a conferência. Confira de novo.',
+  [CODIGOS_ERRO.OK_BLOQUEADO]: 'O OK não é possível: veja os bloqueios da conferência.',
+  [CODIGOS_ERRO.PUBLICACAO_EM_ANDAMENTO]: 'Há uma publicação em andamento nesta área. Aguarde alguns minutos.',
+  [CODIGOS_ERRO.REENVIO_SEM_JUSTIFICATIVA]: 'Este ciclo já foi publicado. Para reenviar, escreva a justificativa.',
+  [CODIGOS_ERRO.REENVIO_FORA_DO_PRAZO]: 'O reenvio só é possível até o prazo da NF.',
+  [CODIGOS_ERRO.REENVIO_BLOQUEADO]: 'O reenvio mudaria o valor de quem já enviou a NF.',
+  [CODIGOS_ERRO.PRAZO_NF_PASSOU]: 'O prazo da NF deste ciclo já passou. Só um Admin publica, informando o novo prazo.',
+  [CODIGOS_ERRO.ARQUIVO_INVALIDO]: 'Arquivo inválido. Confira o tipo e o tamanho.',
+  [CODIGOS_ERRO.NF_FORA_DO_PRAZO]: 'O envio de NF não está aberto agora.',
+  [CODIGOS_ERRO.NF_SEM_VALOR]: 'Não há valor a receber neste ciclo.',
+  [CODIGOS_ERRO.NF_JA_RECEBIDA]: 'Já existe NF recebida neste ciclo.',
+  [CODIGOS_ERRO.NF_REPETIDA]: 'Esta NF já foi registrada antes.',
+  [CODIGOS_ERRO.NF_TRAVADA]: 'Envie a NF cancelada para liberar o envio.',
+  [CODIGOS_ERRO.NF_NAO_TRAVADA]: 'Não há NF a cancelar. Atualize a página.',
+  [CODIGOS_ERRO.FALHA_GRAVACAO]: 'Não foi possível salvar agora. Tente novamente.',
 });
 
 /**
@@ -45,8 +77,9 @@ class ErroPortal extends Error {
   /**
    * @param {string} codigo            Um dos CODIGOS_ERRO.
    * @param {string} [mensagemInterna] Detalhe técnico, só para log.
+   * @param {unknown} [detalhes]        Dados seguros devolvidos ao navegador junto do erro.
    */
-  constructor(codigo, mensagemInterna) {
+  constructor(codigo, mensagemInterna, detalhes) {
     super(mensagemInterna || codigo);
     this.name = 'ErroPortal';
     const conhecido = Object.prototype.hasOwnProperty.call(MENSAGENS_USUARIO, codigo);
@@ -54,6 +87,8 @@ class ErroPortal extends Error {
     this.codigo = conhecido ? codigo : CODIGOS_ERRO.ERRO_INTERNO;
     /** @type {string} */
     this.mensagemUsuario = MENSAGENS_USUARIO[this.codigo];
+    /** @type {unknown} Dados seguros para a tela (ex.: lista de nomes), ou undefined. */
+    this.detalhes = detalhes;
   }
 }
 

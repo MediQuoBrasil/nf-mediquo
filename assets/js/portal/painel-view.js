@@ -1,9 +1,12 @@
 /**
- * @file Painel do profissional (provisório: identifica a sessão).
- * O conteúdo por situação (valores, upload da NF, trava) chega no incremento 3.
+ * @file Painel do profissional (spec §6 e §8.2): situação da área escolhida, upload no topo
+ * e, abaixo, valor final, ajustes com justificativa e o detalhe (dias no v1; plantões no Pega Plantão).
+ * Todo texto vindo de planilha entra por `textContent` (via createEl).
  */
 
-import { byId } from '../ui/dom.js';
+import { byId, createEl } from '../ui/dom.js';
+import { formatMoney } from '../core/money-utils.js';
+import { formatarInstante, situacaoDaArea } from './situacao.js';
 
 /**
  * @typedef {Object} SessaoPublica
@@ -17,32 +20,179 @@ import { byId } from '../ui/dom.js';
  */
 
 /**
- * @typedef {Object} PainelView
- * @property {(tratador: () => Promise<void>) => void} aoSair
- * @property {(sessao: SessaoPublica) => void} abrir
- * @property {() => void} fechar
+ * @typedef {Object} AreaDoPainel
+ * @property {string} area
+ * @property {string} nome
+ * @property {{nomeRelatorio: string, totalCentavos: number,
+ *   ajustes: Array<{sinal: number, valorCentavos: number, justificativa: string}>,
+ *   valorFinalCentavos: number, detalhe: {tipo: string, linhas: Array<Record<string, any>>},
+ *   justificativas: {adicoes: string[], subtracoes: string[]}}|null} valores
+ * @property {{recebidaEm: number|null, numero: string, janela: string}|null} nf
+ * @property {{numero: string, desde: number|null}|null} trava
  */
 
 /**
- * Liga `#telaPainel` (`#painelNome`, `#painelDetalhe`, `#btnSair`).
+ * @typedef {Object} EstadoPainel
+ * @property {string} nome
+ * @property {string} quem
+ * @property {AreaDoPainel} area
+ * @property {import('./situacao.js').CicloPublico|undefined} ciclo
+ * @property {number} agora    Relógio do ciclo.
+ * @property {boolean} teste
+ */
+
+/**
+ * @typedef {Object} PainelView
+ * @property {(tratador: () => Promise<void>) => void} aoSair
+ * @property {(estado: EstadoPainel) => import('./situacao.js').Situacao} mostrar
+ * @property {() => void} fechar
+ * @property {() => HTMLElement} slotUpload
+ */
+
+/**
+ * Tabela do detalhe.
+ * @param {{tipo: string, linhas: Array<Record<string, any>>}} detalhe
+ * @returns {HTMLElement}
+ */
+const tabelaDetalhe = (detalhe) => {
+  const plantao = detalhe.tipo === 'plantoes';
+  const cab = plantao ? ['Tipo', 'Início', 'Fim', 'Duração', 'Valor'] : ['Data', 'Dia', 'Horas', 'R$/hora', 'Valor'];
+  const linhas = detalhe.linhas.map((l) => {
+    const celulas = plantao
+      ? [l.tipo, l.inicio, l.fim, l.duracao, formatMoney(l.valorCentavos)]
+      : [String(l.data).split('-').reverse().join('/'), l.diaSemana, String(l.horas).replace('.', ','),
+        formatMoney(l.valorHoraCentavos), formatMoney(l.valorCentavos)];
+    return createEl('tr', {
+      className: l.destaque ? 'linha-destaque' : '',
+      children: celulas.map((t, i) => createEl('td', { className: i >= 2 ? 'num' : '', text: String(t ?? '') })),
+    });
+  });
+  return createEl('div', {
+    className: 'tabela-rolagem',
+    children: [createEl('table', {
+      className: 'tabela-detalhe',
+      children: [
+        createEl('thead', {
+          children: [createEl('tr', {
+            children: cab.map((t, i) => createEl('th', { className: i >= 2 ? 'num' : '', text: t })),
+          })],
+        }),
+        createEl('tbody', { children: linhas }),
+      ],
+    })],
+  });
+};
+
+/**
+ * Bloco de valores (como a aba individual).
+ * @param {NonNullable<AreaDoPainel['valores']>} v
+ * @returns {HTMLElement}
+ */
+const blocoValores = (v) => {
+  const ajustes = v.ajustes.map((a) => createEl('li', {
+    text: `${a.sinal > 0 ? 'Adição' : 'Subtração'}: ${formatMoney(a.valorCentavos)}`
+      + `${a.justificativa ? ` · ${a.justificativa}` : ''}`,
+  }));
+  const justificativas = [...v.justificativas.adicoes, ...v.justificativas.subtracoes].map((j) => createEl('li', { text: j }));
+  return createEl('div', {
+    className: 'valores',
+    children: [
+      createEl('p', { className: 'valor-rotulo', text: 'Valor final da NF' }),
+      createEl('p', { className: 'valor-final', text: formatMoney(v.valorFinalCentavos) }),
+      createEl('p', { className: 'session-sub', text: `Valor total da vigência: ${formatMoney(v.totalCentavos)}` }),
+      ajustes.length ? createEl('ul', { className: 'lista-simples', children: ajustes }) : null,
+      justificativas.length ? createEl('p', { className: 'field-label', text: 'Justificativas' }) : null,
+      justificativas.length ? createEl('ul', { className: 'lista-simples', children: justificativas }) : null,
+      createEl('details', {
+        className: 'detalhe',
+        children: [
+          createEl('summary', {
+            text: v.detalhe.tipo === 'plantoes' ? `Plantões (${v.detalhe.linhas.length})` : 'Dias da vigência',
+          }),
+          tabelaDetalhe(v.detalhe),
+        ],
+      }),
+    ],
+  });
+};
+
+/**
+ * Mensagem principal por situação.
+ * @param {import('./situacao.js').Situacao} s
+ * @param {EstadoPainel} e
+ * @returns {{titulo: string, texto: string}}
+ */
+const mensagem = (s, e) => {
+  const c = e.ciclo;
+  const prazo = c ? formatarInstante(c.prazoNf) : '';
+  switch (s) {
+    case 'TRAVADO':
+      return {
+        titulo: `Envie a NF ${e.area.trava?.numero || ''} cancelada`,
+        texto: 'Sua NF ficou em quarentena por erro. Cancele essa nota na prefeitura e envie aqui o PDF da NF cancelada; '
+          + 'depois, envie a nota correta.',
+      };
+    case 'AGUARDANDO':
+      return {
+        titulo: 'Aguarde a finalização do relatório financeiro',
+        texto: c ? `Ciclo ${c.mes} · vigência ${c.vigencia}.` : '',
+      };
+    case 'SEM_VALOR':
+      return { titulo: 'Sem valor a receber neste ciclo', texto: c ? `Ciclo ${c.mes}. Dúvidas: procure a gestão.` : '' };
+    case 'NF_ACEITA':
+      return {
+        titulo: `NF recebida em ${e.area.nf?.recebidaEm ? formatarInstante(e.area.nf.recebidaEm) : ''}`,
+        texto: `NF ${e.area.nf?.numero || ''} · pagamento previsto: ${c?.pagamento ?? ''}.`,
+      };
+    case 'PENDENTE':
+      return {
+        titulo: `Envie sua NF até ${prazo}`,
+        texto: `Ciclo ${c?.mes} · vigência ${c?.vigencia} · pagamento previsto: ${c?.pagamento}.`,
+      };
+    default:
+      return {
+        titulo: `Prazo encerrado em ${prazo}`,
+        texto: `A NF enviada agora fica para depois do pagamento regular (${c?.pagamento}). Envie o quanto antes.`,
+      };
+  }
+};
+
+/**
+ * Liga `#telaPainel`.
  * @returns {PainelView}
  */
 const criarPainelView = () => {
   const tela = byId('telaPainel');
   const nome = byId('painelNome');
   const detalhe = byId('painelDetalhe');
+  const titulo = byId('painelTitulo');
+  const texto = byId('painelTexto');
+  const upload = byId('painelUpload');
+  const valores = byId('painelValores');
+  const faixaTeste = byId('faixaTeste');
   /** @type {() => Promise<void>} */
   let tratador = async () => {};
   byId('btnSair').addEventListener('click', () => { tratador(); });
 
   return Object.freeze({
     aoSair: (novo) => { tratador = novo; },
-    abrir: (sessao) => {
-      nome.textContent = `Olá, ${sessao.nome}`;
-      detalhe.textContent = `${sessao.area} · acesso como ${sessao.quem}`;
+    mostrar: (e) => {
+      const s = situacaoDaArea(e.area, e.ciclo, e.agora);
+      const m = mensagem(s, e);
+      nome.textContent = `Olá, ${e.nome}`;
+      detalhe.textContent = `${e.area.area} · acesso como ${e.quem}`;
+      titulo.textContent = m.titulo;
+      texto.textContent = m.texto;
+      tela.setAttribute('data-estado', s === 'PENDENTE_ATRASO' || s === 'TRAVADO' ? 'atraso' : s.toLowerCase());
+      upload.hidden = !['TRAVADO', 'PENDENTE', 'PENDENTE_ATRASO'].includes(s);
+      const mostrarValores = e.area.valores && !['AGUARDANDO', 'SEM_VALOR'].includes(s);
+      valores.replaceChildren(...(mostrarValores ? [blocoValores(e.area.valores)] : []));
+      faixaTeste.hidden = !e.teste;
       tela.hidden = false;
+      return s;
     },
     fechar: () => { tela.hidden = true; },
+    slotUpload: () => upload,
   });
 };
 

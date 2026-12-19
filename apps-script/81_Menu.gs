@@ -15,6 +15,7 @@ function onOpen() {
     .createMenu('Portal NF')
     .addItem('Recarregar configuração', 'menuRecarregarConfiguracao')
     .addItem('Desbloquear CPF…', 'menuDesbloquearCpf')
+    .addItem('Atualizar pacote do navegador', 'menuAtualizarPacote')
     .addSeparator()
     .addItem('Instalar / atualizar estrutura', 'menuInstalarPortal')
     .addToUi();
@@ -73,6 +74,15 @@ function menuDesbloquearCpf() {
     logErroTecnico('menu', 'desbloquear CPF', erro);
     ui.alert(`Não foi possível desbloquear: ${descreverErroMenu(erro)}`);
   }
+}
+
+/**
+ * Força uma nova versão do pacote do navegador (ex.: depois de editar o cadastro à mão).
+ * @returns {void}
+ */
+function menuAtualizarPacote() {
+  avancarVersaoPacote();
+  SpreadsheetApp.getUi().alert('Pacote marcado para atualizar. Os navegadores recebem a nova versão ao abrir a página.');
 }
 
 /**

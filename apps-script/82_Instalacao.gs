@@ -54,7 +54,33 @@ const parametrosPadrao = (emailOperacional) => [
   [CHAVES_CONFIG.emailDestinatario, 'nfe@mediquo.com.br', 'Destino das NFs'],
   [CHAVES_CONFIG.emailAlerta, emailOperacional, 'E-mails de alerta (separados por ;)'],
   [CHAVES_CONFIG.emailSemPendentes, 'Todos os profissionais enviaram a nota no prazo.', 'Texto de {pendentes} sem pendentes'],
+  [CHAVES_CONFIG.testeAtivo, 'nao', 'sim = modo teste (WhatsApp só para a aba Gestão, e-mails para email.alerta, dados separados)'],
+  [CHAVES_CONFIG.testeDeslocamentoDias, '0', 'Modo teste: adianta o relógio do ciclo em N dias (0 a 60)'],
 ];
+
+/** Templates padrão de e-mail (só entram se o tipo faltar). */
+const TEMPLATES_PADRAO = Object.freeze([
+  ['no_prazo', 'NFs {area} · {mes}',
+    'Olá,\n\nSeguem as notas fiscais de {area} recebidas até o prazo ({prazo_nf}), '
+      + 'a planilha base e os relatórios individuais.\n\nAinda sem nota:\n{pendentes}'],
+  ['atrasados', 'NFs em atraso {area} · {mes}',
+    'Olá,\n\nSeguem as notas fiscais de {area} recebidas depois do prazo ({prazo_nf}).\n\nAinda sem nota:\n{pendentes}'],
+]);
+
+/**
+ * Inclui os templates de e-mail que faltarem.
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} ss
+ * @returns {string[]}
+ */
+const completarTemplates = (ss) => {
+  const aba = ss.getSheetByName(ABAS_CONFIG.TEMPLATES_EMAIL);
+  const ultima = aba.getLastRow();
+  const tipos = new Set((ultima < 2 ? [] : aba.getRange(2, 1, ultima - 1, 1).getDisplayValues()).map((l) => normalizarEspacos(l[0])));
+  const faltam = TEMPLATES_PADRAO.filter(([tipo]) => !tipos.has(tipo)).map((l) => [...l]);
+  if (faltam.length === 0) return [];
+  aba.getRange(Math.max(ultima, 1) + 1, 1, faltam.length, 3).setValues(faltam);
+  return [`${faltam.length} template(s) de e-mail incluído(s)`];
+};
 
 /**
  * Linhas por área: modelo de relatório e ajuste manual.
@@ -146,13 +172,19 @@ const criarPlanilhaNaPasta = (nome, pasta, primeiraAba) => {
  * @returns {boolean} Se mexeu na aba.
  */
 const prepararEstado = (estado) => {
+  let mexeu = false;
   const aba = estado.getSheetByName(ABA_BLOQUEIOS) || estado.insertSheet(ABA_BLOQUEIOS);
-  if (aba.getLastRow() > 0) return false;
-  aba.getRange(1, 1, 1, CABECALHO_BLOQUEIOS.length).setValues([[...CABECALHO_BLOQUEIOS]]).setFontWeight('bold');
-  aba.setFrozenRows(1);
-  aba.getRange(2, 1, aba.getMaxRows() - 1, 1).setNumberFormat('@');
-  aba.getRange(2, 3, aba.getMaxRows() - 1, 2).setNumberFormat('dd/mm/yyyy hh:mm:ss');
-  return true;
+  if (aba.getLastRow() === 0) {
+    aba.getRange(1, 1, 1, CABECALHO_BLOQUEIOS.length).setValues([[...CABECALHO_BLOQUEIOS]]).setFontWeight('bold');
+    aba.setFrozenRows(1);
+    aba.getRange(2, 1, aba.getMaxRows() - 1, 1).setNumberFormat('@');
+    aba.getRange(2, 3, aba.getMaxRows() - 1, 2).setNumberFormat('dd/mm/yyyy hh:mm:ss');
+    mexeu = true;
+  }
+  Object.keys(CABECALHOS_ESTADO).forEach((nome) => {
+    if (garantirAbaComCabecalho(estado, nome, [...CABECALHOS_ESTADO[nome]]).criada) mexeu = true;
+  });
+  return mexeu;
 };
 
 /**
@@ -240,8 +272,13 @@ function instalarPortal() {
 
   const final = mapearParametros(lerCorpoAbaConfig(ss, ABAS_CONFIG.PARAMETROS, 2));
   if (prepararEstado(abrirPlanilhaConfigurada(final[CHAVES_CONFIG.estadoId], CHAVES_CONFIG.estadoId))) {
-    resumo.push(`aba ${ABA_BLOQUEIOS} preparada`);
+    resumo.push('abas da planilha Estado preparadas');
   }
+  resumo.push(...completarTemplates(ss));
+  if (!PropertiesService.getScriptProperties().getProperty(AGENDAZAP.PROP_TOKEN)) {
+    resumo.push(`⚠️ Falta a propriedade de script ${AGENDAZAP.PROP_TOKEN} (Configurações do projeto → Propriedades do script)`);
+  }
+  avancarVersaoPacote();
   const abasLog = prepararLogs(abrirPlanilhaConfigurada(final[CHAVES_CONFIG.logsId], CHAVES_CONFIG.logsId), areas);
   if (abasLog > 0) resumo.push(`${abasLog} aba(s) de log criada(s)`);
   resumo.push(...instalarGatilhos(ss.getId(), final[CHAVES_CONFIG.cadastroId]));

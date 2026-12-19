@@ -12,6 +12,23 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700&family=Outfit:wght@500;600;700&display=swap">
   <link rel="stylesheet" href="/assets/css/style.css">
+  <script type="importmap">
+{
+  "imports": {
+    "pdfjs-dist": "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs",
+    "tesseract.js": "https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.esm.min.js"
+  },
+  "integrity": {
+    "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs": "sha384-+0ti2moQlmLN7WZHE2RHIf5lV8hHxhxEalN0il3YZceG26fUPyOkR0hp9daxk1i7",
+    "https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.esm.min.js": "sha384-C+b3kNXqc/kbk8HRFKxpQIN52IuwyPg1zTyLFtZb3cvnSIRHL6+4p+cwjkQA/jLS"
+  }
+}
+  </script>
+  <link rel="preconnect" href="https://script.google.com">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="modulepreload" href="/assets/js/portal/pacote/pacote-store.js">
+  <link rel="modulepreload" href="/assets/js/portal/pacote/cripto.js">
+  <link rel="modulepreload" href="/assets/js/portal/api-client.js">
   <script type="module" src="/assets/js/portal/app-profissional.js"></script>
 </head>
 <body>
@@ -67,7 +84,11 @@
         </div>
         <button type="button" class="btn btn-outline btn-sm" id="btnSair">Sair</button>
       </div>
-      <p class="session-sub">Em breve: valores do ciclo e envio da nota fiscal.</p>
+      <p class="faixa-teste" id="faixaTeste" hidden>MODO TESTE</p>
+      <h2 class="section-title painel-titulo" id="painelTitulo"></h2>
+      <p class="session-sub" id="painelTexto"></p>
+      <div class="painel-upload" id="painelUpload" hidden></div>
+      <div id="painelValores"></div>
     </section>
 
   </main>

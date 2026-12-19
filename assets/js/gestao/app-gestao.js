@@ -1,14 +1,21 @@
 /**
- * @file Página da gestão (`/gestao/`): login → escolha da área → (Admin) desbloqueio de CPF.
- * O upload do relatório e a conferência entram no incremento 2.
+ * @file Página da gestão (`/gestao/`): login → área → relatório (conferência e OK) · Admin: desbloqueio.
+ *
+ * Login imediato pelo pacote cifrado da gestão (IndexedDB); o login no servidor roda em
+ * segundo plano e é a autoridade (sessão, bloqueio, log). A conferência e o OK são do servidor.
  */
 
 import { chamarApi } from '../portal/api-client.js';
 import criarSessaoStore from '../portal/sessao-store.js';
 import criarLoginView from '../portal/login-view.js';
+import criarPacoteStore from '../portal/pacote/pacote-store.js';
+import { credencialCanonica } from '../portal/pacote/cripto.js';
 import { iniciarPagina, criarAlerta, mensagemDeFalha } from '../portal/pagina.js';
 import criarAreaPicker from './area-picker.js';
 import criarDesbloqueioView from './desbloqueio-view.js';
+import criarRelatorioView from './relatorio-view.js';
+import lerRelatorio from '../relatorio/relatorio-tipos.js';
+import { ErroPlanilha } from '../relatorio/xlsx-reader.js';
 import { byId } from '../ui/dom.js';
 import showToast from '../ui/toast.js';
 
@@ -16,34 +23,59 @@ import showToast from '../ui/toast.js';
  * @typedef {import('../portal/painel-view.js').SessaoPublica} SessaoPublica
  * @typedef {import('../portal/api-client.js').RespostaApi} RespostaApi
  * @typedef {import('./desbloqueio-view.js').Bloqueado} Bloqueado
+ * @typedef {import('../relatorio/relatorio-tipos.js').RelatorioNormalizado} RelatorioNormalizado
  */
 
-/** Códigos que encerram a sessão no navegador. */
 const CODIGOS_SEM_SESSAO = Object.freeze(['SESSAO_INVALIDA', 'PROIBIDO']);
+const CODIGOS_CREDENCIAL = Object.freeze(['CREDENCIAL_INVALIDA', 'BLOQUEADO']);
 
 /**
- * Monta a página e liga os fluxos.
- * @returns {void}
+ * ArrayBuffer → base64.
+ * @param {ArrayBuffer} buffer
+ * @returns {string}
  */
+const base64DeBuffer = (buffer) => {
+  const bytes = new Uint8Array(buffer);
+  let binario = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) binario += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binario);
+};
+
 const iniciar = () => {
   iniciarPagina();
-  const store = criarSessaoStore('gestao');
+  const tokenStore = criarSessaoStore('gestao');
+  const pacotes = criarPacoteStore('gestao');
   const alerta = criarAlerta();
   const login = criarLoginView();
   const areas = criarAreaPicker();
   const desbloqueio = criarDesbloqueioView();
+  const relatorio = criarRelatorioView();
   const telaGestao = byId('telaGestao');
 
-  const voltarAoLogin = () => {
-    store.limpar();
+  /** @type {Promise<string>|null} */
+  let token = null;
+  /** @type {{nome: string, admin: boolean, areas: string[]}|null} */
+  let gestor = null;
+  /** @type {Record<string, {modeloRelatorio: string, ajusteManual: boolean}>} */
+  let areasConfig = {};
+  /** @type {{relatorio: RelatorioNormalizado, hash: string, nome: string, buffer: ArrayBuffer}|null} */
+  let conferido = null;
+
+  const sessao = async () => (await (token ?? Promise.resolve(tokenStore.ler()))) || tokenStore.ler();
+
+  const voltarAoLogin = (mensagem) => {
+    tokenStore.limpar();
+    token = null;
+    gestor = null;
     telaGestao.hidden = true;
     desbloqueio.esconder();
+    relatorio.fechar();
     login.mostrar(true);
+    if (mensagem) alerta.mostrar(mensagem);
   };
 
   /**
    * @param {RespostaApi} resposta
-   * @returns {void}
    */
   const tratarRecusa = (resposta) => {
     alerta.mostrar(resposta.mensagem ?? 'Não foi possível concluir.');
@@ -52,7 +84,7 @@ const iniciar = () => {
 
   const carregarBloqueados = async () => {
     try {
-      const resposta = await chamarApi('gestao.bloqueados', {}, { sessao: store.ler(), idempotente: true });
+      const resposta = await chamarApi('gestao.bloqueados', {}, { sessao: await sessao(), idempotente: true });
       if (!resposta.ok) {
         tratarRecusa(resposta);
         return;
@@ -64,39 +96,133 @@ const iniciar = () => {
   };
 
   /**
-   * @param {SessaoPublica} sessao
-   * @returns {void}
+   * @param {{nome: string, admin: boolean, areas: string[]}} g
    */
-  const aplicarSessao = (sessao) => {
+  const aplicarGestor = (g) => {
+    const primeira = gestor === null;
+    gestor = g;
     login.mostrar(false);
-    byId('gestorNome').textContent = `Olá, ${sessao.nome}`;
-    byId('gestorPerfil').textContent = sessao.admin ? 'Admin · todas as áreas' : 'Gestão';
-    areas.montar(sessao.areas);
+    byId('gestorNome').textContent = `Olá, ${g.nome}`;
+    byId('gestorPerfil').textContent = g.admin ? 'Admin · todas as áreas' : 'Gestão';
+    byId('faixaTesteGestao').hidden = !(pacotes.atual()?.teste);
+    if (primeira) areas.montar(g.areas);
     telaGestao.hidden = false;
-    if (sessao.admin) {
-      carregarBloqueados();
-    } else {
-      desbloqueio.esconder();
-    }
+    if (g.admin) token?.then((t) => { if (t) carregarBloqueados(); });
+    else desbloqueio.esconder();
   };
+
+  areas.aoMudar((area) => {
+    conferido = null;
+    if (!area) {
+      relatorio.fechar();
+      return;
+    }
+    const pacote = pacotes.atual();
+    if (pacote?.areasConfig) areasConfig = pacote.areasConfig;
+    relatorio.abrir(area, pacote?.ciclos?.[area], areasConfig[area]?.modeloRelatorio ?? '');
+  });
 
   login.aoEnviar(async (credencial) => {
     alerta.limpar();
     login.ocupado(true);
-    try {
-      const resposta = await chamarApi('gestao.login', credencial);
+    token = chamarApi('gestao.login', credencial).then((resposta) => {
       if (!resposta.ok) {
-        alerta.mostrar(resposta.mensagem ?? 'Não foi possível entrar.');
+        if (CODIGOS_CREDENCIAL.includes(resposta.codigo)) voltarAoLogin(resposta.mensagem);
+        else alerta.mostrar(resposta.mensagem ?? 'Não foi possível entrar.');
+        return '';
+      }
+      const { sessao: t, ...publica } = /** @type {any} */ (resposta.dados);
+      tokenStore.salvar(t);
+      areasConfig = publica.areasConfig;
+      aplicarGestor(publica);
+      return t;
+    }).catch((erro) => {
+      alerta.mostrar(mensagemDeFalha(erro));
+      return '';
+    });
+    try {
+      const canonica = credencialCanonica(credencial.campo1, credencial.campo2);
+      const aberto = canonica ? await pacotes.abrir(canonica) : null;
+      if (aberto) {
+        login.limpar();
+        aplicarGestor(/** @type {any} */ (aberto.conteudo));
         return;
       }
-      const { sessao, ...publica } = /** @type {{sessao: string} & SessaoPublica} */ (resposta.dados);
-      store.salvar(sessao);
-      login.limpar();
-      aplicarSessao(publica);
-    } catch (erro) {
-      alerta.mostrar(mensagemDeFalha(erro));
+      await token;
     } finally {
       login.ocupado(false);
+    }
+  });
+
+  relatorio.aoEscolher(async (arquivo) => {
+    const area = areas.areaAtual();
+    alerta.limpar();
+    conferido = null;
+    relatorio.ocupado(true);
+    try {
+      relatorio.status('Lendo a planilha…');
+      const buffer = await arquivo.arrayBuffer();
+      let lido;
+      try {
+        lido = await lerRelatorio(buffer, areasConfig[area]?.modeloRelatorio ?? '', area);
+      } catch (erro) {
+        const mensagem = erro instanceof ErroPlanilha ? erro.message : 'Não foi possível ler a planilha.';
+        relatorio.status(mensagem);
+        chamarApi('gestao.registrarUpload', { area, status: mensagem.slice(0, 150) }, { sessao: await sessao() }).catch(() => {});
+        return;
+      }
+      relatorio.status('Conferindo com o cadastro…');
+      const resposta = await chamarApi('gestao.conferir', { area, relatorio: lido }, { sessao: await sessao() });
+      if (!resposta.ok) {
+        relatorio.status('');
+        tratarRecusa(resposta);
+        return;
+      }
+      const c = /** @type {any} */ (resposta.dados);
+      conferido = {
+        relatorio: lido, hash: c.hash, nome: arquivo.name, buffer,
+      };
+      relatorio.status('');
+      relatorio.mostrarConferencia(c);
+    } catch (erro) {
+      relatorio.status('');
+      alerta.mostrar(mensagemDeFalha(erro));
+    } finally {
+      relatorio.ocupado(false);
+    }
+  });
+
+  relatorio.aoPublicar(async (extras) => {
+    if (!conferido) return;
+    alerta.limpar();
+    relatorio.ocupado(true);
+    relatorio.status('Publicando… (pode levar alguns segundos)');
+    try {
+      const resposta = await chamarApi('gestao.ok', {
+        area: areas.areaAtual(),
+        relatorio: conferido.relatorio,
+        hash: conferido.hash,
+        arquivo: { nome: conferido.nome, base64: base64DeBuffer(conferido.buffer) },
+        ...extras,
+      }, { sessao: await sessao() });
+      relatorio.status('');
+      if (!resposta.ok) {
+        if (resposta.codigo === 'REENVIO_SEM_JUSTIFICATIVA') relatorio.pedirExtra('justificativa');
+        else if (resposta.codigo === 'PRAZO_NF_PASSOU' && gestor?.admin) relatorio.pedirExtra('prazo');
+        else if (resposta.codigo === 'REENVIO_BLOQUEADO') {
+          relatorio.pedirExtra('nomes', /** @type {any} */ (resposta.dados)?.nomes ?? []);
+        }
+        tratarRecusa(resposta);
+        return;
+      }
+      const d = /** @type {any} */ (resposta.dados);
+      showToast(d.jaPublicado ? 'Este relatório já estava publicado.' : `Publicado (versão ${d.versao}).`, 'success');
+      relatorio.abrir(areas.areaAtual(), { ...d.ciclo, estado: 'ABERTO' }, areasConfig[areas.areaAtual()]?.modeloRelatorio ?? '');
+    } catch (erro) {
+      relatorio.status('');
+      alerta.mostrar(mensagemDeFalha(erro));
+    } finally {
+      relatorio.ocupado(false);
     }
   });
 
@@ -104,7 +230,7 @@ const iniciar = () => {
   desbloqueio.aoDesbloquear(async (cpf) => {
     alerta.limpar();
     try {
-      const resposta = await chamarApi('gestao.desbloquear', { cpf }, { sessao: store.ler() });
+      const resposta = await chamarApi('gestao.desbloquear', { cpf }, { sessao: await sessao() });
       if (!resposta.ok) {
         tratarRecusa(resposta);
         return;
@@ -118,26 +244,26 @@ const iniciar = () => {
   });
 
   byId('btnSairGestao').addEventListener('click', async () => {
-    const token = store.ler();
+    const t = tokenStore.ler();
     alerta.limpar();
     voltarAoLogin();
-    try {
-      await chamarApi('auth.logout', {}, { sessao: token });
-    } catch (_erro) {
-      // A sessão expira sozinha no servidor; o token já saiu do navegador.
-    }
+    if (t) chamarApi('auth.logout', {}, { sessao: t }).catch(() => {});
   });
 
   const retomar = async () => {
-    const token = store.ler();
-    if (!token) {
+    const t = tokenStore.ler();
+    if (!t) {
       login.mostrar(true);
       return;
     }
+    token = Promise.resolve(t);
     try {
-      const resposta = await chamarApi('auth.sessao', {}, { sessao: token, idempotente: true });
-      if (resposta.ok && /** @type {SessaoPublica} */ (resposta.dados).tipo === 'gestao') {
-        aplicarSessao(/** @type {SessaoPublica} */ (resposta.dados));
+      const resposta = await chamarApi('auth.sessao', {}, { sessao: t, idempotente: true });
+      const s = /** @type {SessaoPublica} */ (resposta.dados);
+      if (resposta.ok && s.tipo === 'gestao') {
+        const pacote = await pacotes.pronto();
+        if (pacote?.areasConfig) areasConfig = pacote.areasConfig;
+        aplicarGestor(s);
         return;
       }
       voltarAoLogin();
@@ -147,6 +273,7 @@ const iniciar = () => {
     }
   };
 
+  pacotes.aoAtualizar((p) => { if (p.areasConfig) areasConfig = p.areasConfig; });
   retomar().finally(() => { byId('carregando').hidden = true; });
 };
 

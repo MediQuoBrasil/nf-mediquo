@@ -77,14 +77,23 @@ export const openPdf = async (bytes) => {
 /** @typedef {import('./text-layout.js').TextRow} TextRow */
 
 /**
+ * Linhas da página e também os textos brutos de todos os itens, inclusive os girados
+ * (marca d'água "CANCELADA"), que a reconstrução de linhas pode deixar de fora.
+ * @param {PdfPageProxy} page
+ * @returns {Promise<{rows: TextRow[], texts: string[]}>}
+ */
+export const extractPageContent = async (page) => {
+  const content = await page.getTextContent({ includeMarkedContent: false });
+  const texts = content.items.map((item) => String(item.str ?? '')).filter((text) => text.trim() !== '');
+  return { rows: groupItemsIntoRows(content.items), texts };
+};
+
+/**
  * Extrai as linhas de texto digital de uma página, com a posição das colunas.
  * @param {PdfPageProxy} page
  * @returns {Promise<TextRow[]>}
  */
-export const extractPageRows = async (page) => {
-  const content = await page.getTextContent({ includeMarkedContent: false });
-  return groupItemsIntoRows(content.items);
-};
+export const extractPageRows = async (page) => (await extractPageContent(page)).rows;
 
 /**
  * Renderiza a página num canvas com largura próxima de `targetWidthPx`.

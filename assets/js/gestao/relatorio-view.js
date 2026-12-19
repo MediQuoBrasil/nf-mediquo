@@ -1,0 +1,185 @@
+/**
+ * @file Gestão: upload do relatório da área, conferência e OK (spec §6 e §9.6).
+ *
+ * O arquivo é lido no navegador (adaptador do modelo da área); a conferência e a publicação
+ * são do servidor. O OK pede dois cliques ("Publicar" → "Confirmar publicação").
+ * Todo texto vindo do arquivo ou do servidor entra por textContent.
+ */
+
+import { byId, createEl } from '../ui/dom.js';
+import { formatMoney } from '../core/money-utils.js';
+import { formatarInstante } from '../portal/situacao.js';
+
+/**
+ * @typedef {Object} Conferencia
+ * @property {string} hash
+ * @property {string} area
+ * @property {string} vigencia
+ * @property {Record<string, any>} ciclo
+ * @property {string} estadoCiclo
+ * @property {number} totalGeralCentavos
+ * @property {number} quantidade
+ * @property {number} linhasDetalhe
+ * @property {Array<{nomeNoRelatorio: string, nomeCadastro: string, totalCentavos: number,
+ *   valorFinalCentavos: number, linhas: number}>} profissionais
+ * @property {Array<{codigo: string, profissional: string, mensagem: string}>} avisos
+ * @property {Array<{codigo: string, profissional: string, mensagem: string}>} bloqueios
+ */
+
+/**
+ * @typedef {Object} RelatorioView
+ * @property {(area: string, ciclo: Record<string, any>|undefined, modelo: string) => void} abrir
+ * @property {() => void} fechar
+ * @property {(tratador: (arquivo: File) => Promise<void>) => void} aoEscolher
+ * @property {(tratador: (extras: {justificativa?: string, novoPrazoNf?: string}) => Promise<void>) => void} aoPublicar
+ * @property {(c: Conferencia) => void} mostrarConferencia
+ * @property {(texto: string) => void} status
+ * @property {(tipo: 'justificativa'|'prazo'|'nomes', nomes?: string[]) => void} pedirExtra
+ * @property {(ocupado: boolean) => void} ocupado
+ */
+
+/**
+ * Cabeçalho de tabela (colunas a partir da 3ª alinhadas à direita).
+ * @param {string[]} titulos
+ * @returns {HTMLElement}
+ */
+const cabecalhoTabela = (titulos) => createEl('thead', {
+  children: [createEl('tr', { children: titulos.map((t, i) => createEl('th', { className: i >= 2 ? 'num' : '', text: t })) })],
+});
+
+const ESTADOS = Object.freeze({
+  AGUARDANDO_RELATORIO: 'Aguardando relatório',
+  ABERTO: 'Aberto para NF',
+  ATRASO: 'Prazo da NF encerrado (janela de atraso)',
+  FECHADO: 'Fechado',
+});
+
+/**
+ * Liga `#telaRelatorio`.
+ * @returns {RelatorioView}
+ */
+const criarRelatorioView = () => {
+  const tela = byId('telaRelatorio');
+  const resumo = byId('relatorioCiclo');
+  const input = /** @type {HTMLInputElement} */ (byId('arquivoRelatorio'));
+  const statusEl = byId('relatorioStatus');
+  const saida = byId('conferencia');
+  const extras = byId('okExtras');
+  const btnOk = /** @type {HTMLButtonElement} */ (byId('btnOk'));
+  /** @type {(arquivo: File) => Promise<void>} */
+  let aoEscolher = async () => {};
+  /** @type {(e: {justificativa?: string, novoPrazoNf?: string}) => Promise<void>} */
+  let aoPublicar = async () => {};
+
+  input.addEventListener('change', () => {
+    const [arquivo] = input.files ?? [];
+    input.value = '';
+    if (arquivo) aoEscolher(arquivo);
+  });
+  btnOk.addEventListener('click', () => {
+    if (btnOk.getAttribute('data-confirmar') !== 'sim') {
+      btnOk.setAttribute('data-confirmar', 'sim');
+      btnOk.textContent = 'Confirmar publicação';
+      return;
+    }
+    const justificativa = /** @type {HTMLTextAreaElement|null} */ (extras.querySelector('textarea'))?.value ?? '';
+    const prazo = /** @type {HTMLInputElement|null} */ (extras.querySelector('input'))?.value ?? '';
+    aoPublicar({ justificativa: justificativa || undefined, novoPrazoNf: prazo || undefined });
+  });
+
+  const resetarOk = (visivel) => {
+    btnOk.hidden = !visivel;
+    btnOk.removeAttribute('data-confirmar');
+    btnOk.textContent = 'Publicar (OK)';
+  };
+
+  return Object.freeze({
+    abrir: (area, ciclo, modelo) => {
+      const partes = ciclo
+        ? [`${area} · ciclo ${ciclo.mes} · vigência ${ciclo.vigencia}`,
+          `Situação: ${ciclo.publicado
+            ? `publicado em ${formatarInstante(ciclo.okEm)} (v${ciclo.versao})`
+            : ESTADOS[ciclo.estado] ?? ciclo.estado}`,
+          `Prazo do relatório: ${formatarInstante(ciclo.prazoRelatorio)} · prazo da NF: ${formatarInstante(ciclo.prazoNf)}`]
+        : [area];
+      resumo.replaceChildren(...partes.map((t) => createEl('p', { className: 'session-sub', text: t })));
+      byId('relatorioModelo').textContent = modelo === 'pega_plantao'
+        ? 'Relatório do Pega Plantão (.xlsx)'
+        : 'Relatório de horas (.xlsx baixado do Google Sheets)';
+      saida.replaceChildren();
+      extras.replaceChildren();
+      statusEl.textContent = '';
+      resetarOk(false);
+      tela.hidden = false;
+    },
+    fechar: () => { tela.hidden = true; },
+    aoEscolher: (t) => { aoEscolher = t; },
+    aoPublicar: (t) => { aoPublicar = t; },
+    status: (texto) => { statusEl.textContent = texto; },
+    mostrarConferencia: (c) => {
+      const lista = (itens, classe) => createEl('ul', {
+        className: `lista-simples ${classe}`,
+        children: itens.map((a) => createEl('li', { text: `${a.profissional ? `${a.profissional}: ` : ''}${a.mensagem}` })),
+      });
+      const linhas = c.profissionais.map((p) => createEl('tr', {
+        className: p.nomeCadastro ? '' : 'linha-aviso',
+        children: [
+          createEl('td', { text: p.nomeNoRelatorio }),
+          createEl('td', { text: p.nomeCadastro || 'sem cadastro' }),
+          createEl('td', { className: 'num', text: String(p.linhas) }),
+          createEl('td', { className: 'num', text: formatMoney(p.valorFinalCentavos) }),
+        ],
+      }));
+      saida.replaceChildren(
+        createEl('p', { className: 'valor-final', text: formatMoney(c.totalGeralCentavos) }),
+        createEl('p', {
+          className: 'session-sub',
+          text: `${c.quantidade} profissionais · ${c.linhasDetalhe} linhas de detalhe · vigência do arquivo ${c.vigencia}`,
+        }),
+        c.bloqueios.length
+          ? createEl('p', { className: 'field-label texto-erro', text: `Bloqueios (${c.bloqueios.length})` })
+          : null,
+        c.bloqueios.length ? lista(c.bloqueios, 'item-erro') : null,
+        c.avisos.length ? createEl('p', { className: 'field-label', text: `Avisos (${c.avisos.length})` }) : null,
+        c.avisos.length ? lista(c.avisos, '') : null,
+        createEl('div', {
+          className: 'tabela-rolagem',
+          children: [createEl('table', {
+            className: 'tabela-detalhe',
+            children: [
+              cabecalhoTabela(['No relatório', 'No cadastro', 'Linhas', 'Valor final']),
+              createEl('tbody', { children: linhas }),
+            ],
+          })],
+        }),
+      );
+      extras.replaceChildren();
+      resetarOk(c.bloqueios.length === 0);
+    },
+    pedirExtra: (tipo, nomes = []) => {
+      if (tipo === 'justificativa') {
+        extras.replaceChildren(
+          createEl('label', { className: 'field-label', text: 'Justificativa do reenvio', attrs: { for: 'justReenvio' } }),
+          createEl('textarea', { className: 'field-input', attrs: { id: 'justReenvio', rows: '3', maxlength: '1000' } }),
+        );
+      } else if (tipo === 'prazo') {
+        extras.replaceChildren(
+          createEl('label', { className: 'field-label', text: 'Novo prazo da NF (só Admin)', attrs: { for: 'novoPrazo' } }),
+          createEl('input', { className: 'field-input', attrs: { id: 'novoPrazo', type: 'datetime-local' } }),
+        );
+      } else {
+        extras.replaceChildren(
+          createEl('p', { className: 'field-label texto-erro', text: 'O reenvio mudaria o valor de quem já enviou a NF:' }),
+          createEl('ul', { className: 'lista-simples', children: nomes.map((n) => createEl('li', { text: n })) }),
+        );
+      }
+      resetarOk(tipo !== 'nomes');
+    },
+    ocupado: (estado) => {
+      btnOk.disabled = estado;
+      input.disabled = estado;
+    },
+  });
+};
+
+export default criarRelatorioView;

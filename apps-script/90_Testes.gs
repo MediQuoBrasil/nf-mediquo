@@ -420,7 +420,7 @@ const configBrutaTeste = () => {
   return {
     parametros: [...parametrosPadrao('alerta@exemplo.com'), ...parametrosDeArea([...AREAS_TESTE])]
       .map(([chave, valor]) => [chave, ids[chave] || valor]),
-    templatesEmail: [['no_prazo', 'NFs {area} · {mes}', 'Pendentes:\n{pendentes}']],
+    templatesEmail: [['no_prazo', 'NFs {area} · {mes}', 'Pendentes:\n{pendentes}'], ['atrasados', 'Atraso {area}', '{pendentes}']],
     siglas: [['vl'], ['ME']],
     particulas: [['de'], ['DA']],
     dePara: [['Psicologia', 'Clara', 'Ana Clara Minghin De Mendonça Corrêa']],
@@ -577,6 +577,100 @@ const testesBloqueioPlanilha = () => {
   }
 };
 
+/* ───────────────────────── Incrementos 2–8 (puras) ───────────────────────── */
+
+/**
+ * Criptografia do pacote: vetores oficiais (FIPS 180-2, RFC 4231, RFC 7914 §11, NIST GCM caso 2).
+ * @returns {ResultadoCaso[]}
+ */
+const testesCripto = () => rodarSuite('Criptografia do pacote', [
+  ['SHA-256("abc")', () => afirmarIgual(
+    bytesParaHex(sha256Bytes(utf8Bytes('abc'))),
+    'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+    'sha256',
+  )],
+  ['HMAC RFC 4231 caso 2', () => afirmarIgual(
+    bytesParaHex(hmacSha256(utf8Bytes('Jefe'), utf8Bytes('what do ya want for nothing?'))),
+    '5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843',
+    'hmac',
+  )],
+  ['PBKDF2 c=1 e c=2', () => {
+    afirmarIgual(
+      bytesParaHex(pbkdf2Sha256(utf8Bytes('password'), utf8Bytes('salt'), 1)),
+      '120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b',
+      'c=1',
+    );
+    afirmarIgual(
+      bytesParaHex(pbkdf2Sha256(utf8Bytes('password'), utf8Bytes('salt'), 2)),
+      'ae4d0c95af6b46d32d0adff928f06dd02a303f8ef3c251dfd6e2d85a95474c43',
+      'c=2',
+    );
+  }],
+  ['AES-128-GCM NIST caso 2', () => afirmarIgual(
+    bytesParaHex(cifrarAesGcm(new Uint8Array(16), new Uint8Array(12), new Uint8Array(16))),
+    '0388dace60b6a392f328c2b971b2fe78ab6e47d42cec13bdf53a67b21257bddf',
+    'gcm',
+  )],
+  ['PBKDF2 10.000 iterações em tempo aceitável', () => {
+    const inicio = Date.now();
+    pbkdf2Sha256(utf8Bytes('12345678901|01021990|'), utf8Bytes('sal|prof'), CRIPTO.ITERACOES_PBKDF2);
+    const ms = Date.now() - inicio;
+    if (ms > 2000) throw new Error(`PBKDF2 levou ${ms} ms`);
+  }],
+]);
+
+/**
+ * Nome do arquivo, vínculo, telefones, máscara, rodadas e anexos.
+ * @returns {ResultadoCaso[]}
+ */
+const testesRegrasPortal = () => rodarSuite('Regras do portal', [
+  ['Nome do arquivo (Maycon)', () => afirmarIgual(
+    nomeArquivoNf(nomesSemConflito(['MAYCON L M CORDEIRO SERVICOS PSICOLOGICOS LTDA'], [], [])[0], '27', 333000),
+    'MAYCON - NF 27 - 3.330,00.pdf',
+    'nome',
+  )],
+  ['Siglas, conflitos e partículas', () => afirmarIgual(
+    nomesSemConflito(['VL TREINAMENTO LTDA', 'ANA DE SOUZA', 'ANA DE LIMA'], [], ['DE']).join('|'),
+    'VL TREINAMENTO|ANA SOUZA|ANA LIMA',
+    'nomes',
+  )],
+  ['Vínculo v1: aba, de-para e ambiguidade', () => {
+    const pessoas = [
+      { cpf: '1', nome: 'Ana Clara Ferreira Vieira' }, { cpf: '2', nome: 'Ana Clara Minghin De Mendonça Corrêa' },
+      { cpf: '3', nome: 'Renata Pinheiro de Souza' }, { cpf: '4', nome: 'Renata Rocha Bento' }, { cpf: '5', nome: 'Gabriela Marques' },
+    ];
+    const dePara = [{ area: 'Psicologia', nomeRelatorio: 'Clara', nomeCadastro: 'Ana Clara Minghin De Mendonça Corrêa' }];
+    const r = vincularNomes(['Clara', 'Renata Rocha', 'Renata', 'Gabriela', 'Elaine'], 'Psicologia', 'v1_atual', pessoas, dePara);
+    afirmarIgual(r.join(','), '2,4,,5,', 'vínculos');
+  }],
+  ['Telefones pela coluna F', () => {
+    const t = telefonesDoRegistro({
+      lembrete: 'Ambos', telefonePro: '31999990000', telefoneContabilidade: '3133334444',
+    });
+    afirmarIgual(t.map((x) => `${x.destino}${x.fixo ? 'f' : ''}`).join(','), 'D,Ef', 'destinos');
+  }],
+  ['Máscara do CPF no AgendaZap', () => afirmarIgual(aplicarMascara('01234567890', '000.000.000-00'), '012.345.678-90', 'máscara')],
+  ['Rodadas: diária e críticas no dia do prazo', () => {
+    const config = { fila: { inicioDiario: { hora: 8, minuto: 0 }, criticoHorarios: [{ hora: 12, minuto: 0 }, { hora: 16, minuto: 0 }] } };
+    const marcos = calcularCicloDoMes(normalizarConfigCronograma(PARAMS_TESTE_21_20), 2026, 12);
+    const ok = instanteSp(2026, 12, 22, 10);
+    afirmarIgual(rodadasVencidas(config, marcos, ok, instanteSp(2026, 12, 22, 11)).length, 0, 'dia do OK');
+    afirmarIgual(rodadasVencidas(config, marcos, ok, instanteSp(2026, 12, 23, 7, 59)).length, 0, 'antes das 8h');
+    afirmarIgual(rodadasVencidas(config, marcos, ok, instanteSp(2026, 12, 23, 8)).map((r) => r.rodada).join(), 'DIARIO-2026-12-23', 'diária');
+    afirmarIgual(
+      rodadasVencidas(config, marcos, ok, instanteSp(2026, 12, 26, 16, 5)).map((r) => r.rodada).join(),
+      'DIARIO-2026-12-26,CRITICO-2026-12-26T12:00,CRITICO-2026-12-26T16:00',
+      'dia do prazo',
+    );
+    afirmarIgual(rodadasVencidas(config, marcos, ok, instanteSp(2026, 12, 26, 18, 1)).length, 0, 'depois do prazo');
+  }],
+  ['Anexos em partes de até 24 MB', () => afirmarIgual(
+    JSON.stringify(dividirAnexos([{ bytes: 10 }, { bytes: 10 }, { bytes: 10 }, { bytes: 25 }], 24)),
+    '[[0,1],[2],[3]]',
+    'partes',
+  )],
+]);
+
 /* ───────────────────────── Entrada ───────────────────────── */
 
 /**
@@ -594,6 +688,8 @@ function testarTudo() {
     ...testesConfig(),
     ...testesSessao(),
     ...testesBloqueioPlanilha(),
+    ...testesCripto(),
+    ...testesRegrasPortal(),
   ];
   const falhas = resultados.filter((r) => !r.ok);
   falhas.forEach((f) => console.error(`❌ [${f.suite}] ${f.caso} → ${f.erro}`));

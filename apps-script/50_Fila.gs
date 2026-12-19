@@ -1,0 +1,181 @@
+/**
+ * @file Fila de WhatsApp (aba `Fila`, spec §8.4 e §12.4).
+ *
+ * Item: `PENDENTE → ENVIANDO → ENVIADO` · `PENDENTE → DESCARTADO` · `ENVIANDO → PENDENTE`
+ * (falha transitória, até 3 tentativas, espera 1/2/4 min) · `→ ERRO` (4xx, telefone inválido,
+ * tentativas esgotadas). `ENVIANDO` parado há mais de 10 min volta a `PENDENTE`: a mesma
+ * `Idempotency-Key` impede duplicar no AgendaZap (cache de 24 h lá).
+ * Chave de idempotência: `{ciclo}|{CPF}|{D/E}|{tipo}|{rodada}` (o ciclo já traz a área).
+ * O telefone não fica na fila: o enviador lê o cadastro na hora.
+ */
+
+/**
+ * @readonly
+ * @enum {string}
+ */
+const SITUACOES_FILA = Object.freeze({
+  PENDENTE: 'PENDENTE',
+  ENVIANDO: 'ENVIANDO',
+  ENVIADO: 'ENVIADO',
+  DESCARTADO: 'DESCARTADO',
+  ERRO: 'ERRO',
+});
+
+/**
+ * @readonly
+ * @enum {string}
+ */
+const TIPOS_FILA = Object.freeze({ DISPONIVEL: 'DISPONIVEL', CRITICO: 'CRITICO' });
+
+/** Prioridade (maior sai antes): Crítico > Disponível do OK > diários. */
+const PRIORIDADES_FILA = Object.freeze({ CRITICO: 3, OK: 2, DIARIO: 1 });
+
+/**
+ * @readonly
+ */
+const FILA = Object.freeze({
+  MAX_TENTATIVAS: 3,
+  ESPERAS_MIN: Object.freeze([1, 2, 4]),
+  ENVIANDO_PARADO_MS: 10 * 60 * 1000,
+  INTERVALO_MS: 30 * 1000,
+  CACHE_VAZIA: 'fila:vazia',
+  PROP_ULTIMO_ENVIO: 'FILA_ULTIMO_ENVIO',
+});
+
+/**
+ * @typedef {Object} ItemFila
+ * @property {string} chave
+ * @property {string} ciclo
+ * @property {string} area
+ * @property {string} cpf
+ * @property {'D'|'E'} destino
+ * @property {string} tipo
+ * @property {string} rodada
+ * @property {number} prioridade
+ * @property {number} validoAte
+ * @property {string} situacao
+ * @property {number} tentativas
+ * @property {string} ultimoErro
+ * @property {string} dataHora
+ * @property {string} azId
+ * @property {string} azHash
+ * @property {number} proximaTentativa
+ * @property {number} criadoEm
+ * @property {number} linha
+ */
+
+/**
+ * @param {LinhaTabela} l
+ * @returns {ItemFila}
+ */
+const itemFilaDaLinha = (l) => {
+  const v = l.valores;
+  return {
+    chave: String(v[0]),
+    ciclo: String(v[1]),
+    area: String(v[2]),
+    cpf: normalizarCpf(v[3]),
+    destino: v[4] === 'E' ? 'E' : 'D',
+    tipo: String(v[5]),
+    rodada: String(v[6]),
+    prioridade: Number(v[7]) || 0,
+    validoAte: instanteDaCelulaEstado(v[8]) || 0,
+    situacao: String(v[9]),
+    tentativas: Number(v[10]) || 0,
+    ultimoErro: String(v[11] ?? ''),
+    dataHora: String(v[12] ?? ''),
+    azId: String(v[13] ?? ''),
+    azHash: String(v[14] ?? ''),
+    proximaTentativa: Number(v[15]) || 0,
+    criadoEm: instanteDaCelulaEstado(v[16]) || 0,
+    linha: l.linha,
+  };
+};
+
+/**
+ * @param {ItemFila} i
+ * @returns {unknown[]}
+ */
+const linhaDoItemFila = (i) => [
+  i.chave, i.ciclo, i.area, celulaTextoDigitos(i.cpf), i.destino, i.tipo, i.rodada, i.prioridade, celulaData(i.validoAte),
+  i.situacao, i.tentativas, celulaSegura(i.ultimoErro.slice(0, 300)), i.dataHora, i.azId, i.azHash, i.proximaTentativa,
+  celulaData(i.criadoEm),
+];
+
+/**
+ * Itens do modo atual.
+ * @param {ConfigPortal} config
+ * @returns {ItemFila[]}
+ */
+const lerFila = (config) => lerTabela(abaEstado(config, ABAS_ESTADO.FILA), ABAS_ESTADO.FILA)
+  .map(itemFilaDaLinha)
+  .filter((i) => chaveDoModo(config, i.ciclo));
+
+/**
+ * Regrava itens já existentes.
+ * @param {ConfigPortal} config
+ * @param {ItemFila[]} itens
+ * @returns {void}
+ */
+const regravarItensFila = (config, itens) => {
+  regravarLinhas(abaEstado(config, ABAS_ESTADO.FILA), itens.map((i) => ({ linha: i.linha, valores: linhaDoItemFila(i) })));
+};
+
+/**
+ * @typedef {Object} RodadaFila
+ * @property {string} ciclo
+ * @property {string} area
+ * @property {string} tipo
+ * @property {string} rodada
+ * @property {number} prioridade
+ * @property {number} validoAte
+ * @property {Array<{cpf: string, destino: 'D'|'E'}>} destinatarios
+ */
+
+/**
+ * Inclui uma rodada de forma idempotente e descarta pendentes antigos do mesmo tipo e pessoa.
+ * Chamar dentro do lock.
+ * @param {ConfigPortal} config
+ * @param {RodadaFila} rodada
+ * @param {number} instante
+ * @returns {number} Itens incluídos.
+ */
+const incluirRodada = (config, rodada, instante) => {
+  const existentes = lerFila(config);
+  const chaves = new Set(existentes.map((i) => i.chave));
+  const novos = rodada.destinatarios
+    .map((d) => ({
+      chave: `${rodada.ciclo}|${d.cpf}|${d.destino}|${rodada.tipo}|${rodada.rodada}`,
+      ciclo: rodada.ciclo,
+      area: rodada.area,
+      cpf: d.cpf,
+      destino: d.destino,
+      tipo: rodada.tipo,
+      rodada: rodada.rodada,
+      prioridade: rodada.prioridade,
+      validoAte: rodada.validoAte,
+      situacao: SITUACOES_FILA.PENDENTE,
+      tentativas: 0,
+      ultimoErro: '',
+      dataHora: '',
+      azId: '',
+      azHash: '',
+      proximaTentativa: 0,
+      criadoEm: instante,
+      linha: 0,
+    }))
+    .filter((i) => !chaves.has(i.chave));
+  if (novos.length === 0) return 0;
+  const novasPessoas = new Set(novos.map((i) => `${i.cpf}|${i.destino}`));
+  const substituidos = existentes
+    .filter((i) => i.situacao === SITUACOES_FILA.PENDENTE && i.ciclo === rodada.ciclo && i.tipo === rodada.tipo
+      && novasPessoas.has(`${i.cpf}|${i.destino}`))
+    .map((i) => ({ ...i, situacao: SITUACOES_FILA.DESCARTADO, ultimoErro: `substituído pela rodada ${rodada.rodada}` }));
+  regravarItensFila(config, substituidos);
+  anexarLinhas(abaEstado(config, ABAS_ESTADO.FILA), novos.map(linhaDoItemFila));
+  cacheRemover([FILA.CACHE_VAZIA]);
+  logTecnico('info', 'fila', 'rodada incluída', {
+    ciclo: rodada.ciclo, rodada: rodada.rodada, itens: novos.length, substituidos: substituidos.length,
+  });
+  return novos.length;
+};

@@ -9,7 +9,7 @@ import { readVerifiedPdfBytes } from './file-guard.js';
 import { createLogger } from './logger.js';
 import { recognizeCanvas } from './ocr.js';
 import {
-  extractPageRows, openPdf, releaseCanvas, renderPageToCanvas,
+  extractPageContent, openPdf, releaseCanvas, renderPageToCanvas,
 } from './pdf-reader.js';
 import { splitOcrRows } from './text-layout.js';
 
@@ -26,6 +26,7 @@ const log = createLogger('document-reader');
  * @property {ReadMethod} method    Como o texto foi obtido.
  * @property {number} pagesRead
  * @property {number} totalPages
+ * @property {string[]} rawTexts    Textos brutos de todos os itens (inclusive girados) e do OCR.
  */
 
 /**
@@ -89,6 +90,8 @@ const readDocumentText = async (file, onProgress) => {
     const pagesToRead = Math.min(totalPages, LIMITS.maxPages);
     /** @type {TextRow[]} */
     const rows = [];
+    /** @type {string[]} */
+    const rawTexts = [];
     let ocrPages = 0;
 
     // Páginas em sequência: OCR é CPU/memória intensivo e o worker é único.
@@ -98,12 +101,15 @@ const readDocumentText = async (file, onProgress) => {
       const page = await pdf.getPage(pageNumber);
       try {
         // eslint-disable-next-line no-await-in-loop
-        let pageRows = await extractPageRows(page);
+        const content = await extractPageContent(page);
+        let pageRows = content.rows;
+        rawTexts.push(...content.texts);
         const isScanned = countTextChars(pageRows.map((row) => row.text)) < LIMITS.minTextChars;
         if (isScanned && ocrPages < LIMITS.maxOcrPages) {
           log.info('página sem camada de texto; usando OCR', { pageNumber });
           // eslint-disable-next-line no-await-in-loop
           pageRows = await readPageWithOcr(page, pageNumber, onProgress);
+          rawTexts.push(...pageRows.map((row) => row.text));
           ocrPages += 1;
         }
         rows.push(...pageRows);
@@ -118,7 +124,7 @@ const readDocumentText = async (file, onProgress) => {
     }
 
     const result = {
-      lines, rows, method: resolveMethod(ocrPages, pagesToRead), pagesRead: pagesToRead, totalPages,
+      lines, rows, method: resolveMethod(ocrPages, pagesToRead), pagesRead: pagesToRead, totalPages, rawTexts,
     };
     log.info('documento lido', {
       method: result.method,

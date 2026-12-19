@@ -102,6 +102,14 @@ const obterAcoes = () => Object.freeze({
   'gestao.login': { executar: acaoLoginGestao, sessao: null },
   'gestao.bloqueados': { executar: acaoListarBloqueados, sessao: REQUISITOS_SESSAO.ADMIN },
   'gestao.desbloquear': { executar: acaoDesbloquear, sessao: REQUISITOS_SESSAO.ADMIN },
+  'pacote.obter': { executar: acaoObterPacote, sessao: null },
+  'prof.painel': { executar: acaoPainelProfissional, sessao: REQUISITOS_SESSAO.QUALQUER },
+  'prof.nf': { executar: acaoEnviarNf, sessao: REQUISITOS_SESSAO.PROF },
+  'prof.registrarRecusa': { executar: acaoRegistrarRecusaNf, sessao: REQUISITOS_SESSAO.PROF },
+  'sistema.registrarFalha': { executar: acaoRegistrarFalhaNavegador, sessao: REQUISITOS_SESSAO.QUALQUER },
+  'gestao.conferir': { executar: acaoConferirRelatorio, sessao: REQUISITOS_SESSAO.GESTAO },
+  'gestao.ok': { executar: acaoPublicarRelatorio, sessao: REQUISITOS_SESSAO.GESTAO },
+  'gestao.registrarUpload': { executar: acaoRegistrarUploadPlanilha, sessao: REQUISITOS_SESSAO.GESTAO },
 });
 
 /**
@@ -156,7 +164,8 @@ const respostaDeErro = (erro, contexto) => {
   if (erro instanceof ErroPortal) {
     const nivel = erro instanceof ConfigError ? 'error' : 'warn';
     logTecnico(nivel, 'http', 'requisição recusada', { ...contexto, codigo: erro.codigo, motivo: erro.message });
-    return { ok: false, codigo: erro.codigo, mensagem: erro.mensagemUsuario };
+    const resposta = { ok: false, codigo: erro.codigo, mensagem: erro.mensagemUsuario };
+    return erro.detalhes === undefined ? resposta : { ...resposta, dados: erro.detalhes };
   }
   logErroTecnico('http', 'falha inesperada', erro, contexto);
   return {

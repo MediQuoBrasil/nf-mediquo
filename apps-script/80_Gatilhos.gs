@@ -20,6 +20,7 @@ const GATILHOS = Object.freeze({
  */
 function aoMudarConfiguracao() {
   cacheRemover([CACHE_CONFIG.CHAVE]);
+  avancarVersaoPacote();
   logTecnico('info', 'gatilho', 'configuração alterada: cache limpo');
 }
 
@@ -29,6 +30,7 @@ function aoMudarConfiguracao() {
  */
 function aoMudarCadastro() {
   cacheRemover([CACHE_CADASTRO.CHAVE, CACHE_CONFIG.CHAVE]);
+  avancarVersaoPacote();
   logTecnico('info', 'gatilho', 'cadastro alterado: cache limpo');
 }
 
@@ -50,5 +52,68 @@ const instalarGatilhos = (configId, cadastroId) => {
   };
   garantir(GATILHOS.CONFIG, configId);
   garantir(GATILHOS.CADASTRO, cadastroId);
+  GATILHOS_TEMPO.forEach(({ handler, minutos }) => {
+    if (existentes.some((t) => t.getHandlerFunction() === handler)) return;
+    ScriptApp.newTrigger(handler).timeBased().everyMinutes(minutos).create();
+    feitos.push(`gatilho ${handler} criado (${minutos} min)`);
+  });
   return feitos;
 };
+
+/** Gatilhos de tempo (5 de 20 permitidos por script, contando os 2 onChange). */
+const GATILHOS_TEMPO = Object.freeze([
+  Object.freeze({ handler: 'gatilhoMinuto', minutos: 1 }),
+  Object.freeze({ handler: 'gatilhoDezMinutos', minutos: 10 }),
+  Object.freeze({ handler: 'gatilhoCincoMinutos', minutos: 5 }),
+]);
+
+/**
+ * Executa uma tarefa de gatilho sem derrubar as outras; ConfigError vira alerta.
+ * @param {string} nome
+ * @param {() => void} tarefa
+ * @returns {void}
+ */
+const rodarTarefa = (nome, tarefa) => {
+  const inicio = Date.now();
+  try {
+    tarefa();
+  } catch (erro) {
+    logErroTecnico('gatilho', `falha em ${nome}`, erro);
+    if (erro instanceof ConfigError) {
+      try {
+        alertarAdmin(obterConfig(), `Gatilho ${nome} parado`, erro.message);
+      } catch (erroConfig) {
+        logErroTecnico('gatilho', 'alerta impossível: configuração inválida', erroConfig);
+      }
+    }
+  } finally {
+    const ms = Date.now() - inicio;
+    if (ms > 2000) logTecnico('info', 'gatilho', `${nome} concluído`, { ms });
+  }
+};
+
+/**
+ * A cada minuto: retomar publicações, enviar a fila e gerar PDFs individuais.
+ * @returns {void}
+ */
+function gatilhoMinuto() {
+  rodarTarefa('retomarPublicacoes', retomarPublicacoes);
+  rodarTarefa('enviarFila', enviarFila);
+  rodarTarefa('gerarPdfsIndividuais', () => gerarPdfsIndividuais(2 * 60 * 1000));
+}
+
+/**
+ * A cada 10 minutos: criar as rodadas de WhatsApp vencidas.
+ * @returns {void}
+ */
+function gatilhoDezMinutos() {
+  rodarTarefa('agendarRodadas', agendarRodadas);
+}
+
+/**
+ * A cada 5 minutos: e-mails ao financeiro.
+ * @returns {void}
+ */
+function gatilhoCincoMinutos() {
+  rodarTarefa('processarEmails', processarEmails);
+}

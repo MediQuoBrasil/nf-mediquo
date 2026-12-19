@@ -27,20 +27,24 @@ Diagnóstico: acrescente `?debug=1` à URL para logs detalhados no console (dado
 
 **Como configurar: ver [`CONFIGURACAO.md`](CONFIGURACAO.md).**
 
-Especificação: `docs/fase1-proposta-portal-financeiro.md` (projeto "Verificador NF"), implementada em incrementos (seção 17). Estado: **incremento 1** (configuração, cadastro, login, bloqueio, sessão e logs de login). O verificador está em `/verificador/`; a raiz `/` tem o login do profissional e `/gestao/` o login da gestão. O painel do profissional por situação entra no incremento 3.
+Especificação: `docs/fase1-proposta-portal-financeiro.md` (projeto "Verificador NF"), implementada em incrementos (seção 17). Estado: **incrementos 0 a 8** (conferência e OK, painel por situação, envio da NF com as 5 frentes, quarentena/trava/cancelada, PDFs individuais, fila do AgendaZap e e-mails), com **modo teste**. Faltam o 9 (casos de borda) e o 10 (modelos v2/v3 e ajustes manuais).
 
 ```
-apps-script/                 Backend (Web App + Sheets/Drive). Arquivos .gs colados no projeto
+apps-script/                 Backend (Web App + Sheets/Drive/AgendaZap/e-mail). Arquivos .gs colados no projeto
                              vinculado à planilha "Portal NF · Configuração". Fora do deploy da Vercel.
 apps-script/90_Testes.gs     Testes: rodar testarTudo() no editor do Apps Script.
 assets/js/config/portal.js   Configuração pública (URL /exec do Web App). Sem segredos.
-assets/js/portal/            Portal no navegador: api-client (chama o Web App), sessão, login,
-                             "Quem está acessando?", painel. Entrada: app-profissional.js.
-assets/js/gestao/            Gestão: escolha da área, desbloqueio (Admin). Entrada: app-gestao.js.
+assets/js/portal/            Profissional: login, "Quem está acessando?", painel, envio da NF. Entrada: app-profissional.js.
+assets/js/portal/pacote/     Pacote cifrado no IndexedDB (login e painel sem esperar o servidor).
+assets/js/gestao/            Gestão: área, relatório (conferência e OK), desbloqueio. Entrada: app-gestao.js.
+assets/js/relatorio/         Leitor de .xlsx sem biblioteca e adaptadores (v1, Pega Plantão).
+assets/js/validation/        5 frentes da NF (as 4 do verificador + valor), metadados, NFS-e e cancelada.
 index.html · gestao/index.html  Páginas do profissional e da gestão.
 ```
 
 O navegador chama o Web App direto (sem funções na Vercel e sem segredos na Vercel).
+
+**Desempenho:** ao abrir a página, o navegador lê do IndexedDB um pacote com um registro **cifrado** por pessoa (PBKDF2 da credencial → identificador + chave AES-GCM) e pergunta ao servidor, em paralelo, se há versão nova. O login e o painel abrem no navegador em ~100 ms; o login no servidor (sessão, bloqueio, log) roda em segundo plano e é a autoridade. Quem não sabe a credencial não acha nem lê nenhum registro. O pdf.js é pré-carregado quando o envio da NF aparece.
 
 **Sessão:** como o Apps Script não emite cookie `HttpOnly`, a sessão é um token aleatório de 256 bits guardado no `CacheService` do servidor (30 min de inatividade, 8 h no máximo, logout apaga). O navegador guarda só o token, no `sessionStorage` da aba. Toda ação reconfere a pessoa e a área no cadastro atual.
 

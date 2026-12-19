@@ -21,21 +21,45 @@ No editor, crie um arquivo de script para cada `.gs` da pasta `apps-script/` (bo
 | `03_Http` | Entrada do Web App (`doPost`, `doGet`) e ações | inc. 0 (alterado no 1) |
 | `04_Erros` | Erros e mensagens seguras | inc. 0 (alterado no 1) |
 | `05_Texto` | Normalização de texto | inc. 1 |
+| `06_Cripto` | SHA-256, PBKDF2 e AES-GCM em JS puro (pacote do navegador) | inc. 2 |
+| `07_ModoTeste` | Modo teste (`teste.ativo`, `teste.deslocamento_dias`) | inc. 2 |
+| `08_Estado` | Acesso às abas da planilha "Portal NF · Estado" | inc. 2 |
 | `10_Cadastro` | Leitura e índice do cadastro | inc. 1 |
 | `11_Auth` | Login, "Quem está acessando?", desbloqueio | inc. 1 |
 | `12_Bloqueio` | Bloqueio após 3 falhas | inc. 1 |
 | `13_Sessao` | Sessão (token no servidor) | inc. 1 |
+| `14_Pacote` | Pacote cifrado do navegador (login e painel imediatos) | inc. 2 |
+| `15_Painel` | Painel do profissional | inc. 3 |
 | `20_Cronograma` | Cronograma do ciclo | inc. 0 |
+| `21_Ciclos` | Ciclo por área, publicação e estado | inc. 2 |
+| `22_Valores` | Valores publicados | inc. 2 |
+| `23_Conferencia` | Conferência do relatório (estrutura, somas, vínculo, avisos) | inc. 2 |
+| `24_Publicacao` | `gestao.conferir` e `gestao.ok` | inc. 2 |
+| `30_Nfs` | Envio da NF | inc. 4 |
+| `31_Travamento` | Quarentena e trava | inc. 5 |
+| `32_Nomenclatura` | Nome do arquivo da NF | inc. 4 |
+| `40_Drive` | Pastas e arquivos no Drive | inc. 2 |
+| `41_PdfIndividual` | PDF individual de cada profissional | inc. 6 |
+| `50_Fila` | Fila de WhatsApp | inc. 7 |
+| `51_AgendaZap` | Cliente do AgendaZap | inc. 7 |
+| `52_Rodadas` | Rodadas e enviador da fila | inc. 7 |
+| `60_Email` | E-mails ao financeiro e alertas | inc. 8 |
 | `70_LogNegocio` | Logs na planilha "Portal NF · Logs" | inc. 1 |
 | `71_LogTecnico` | Log técnico | inc. 0 |
-| `80_Gatilhos` | Gatilhos `onChange` | inc. 1 |
+| `80_Gatilhos` | Gatilhos `onChange` e de tempo (1, 5 e 10 min) | inc. 1 (alterado no 2) |
 | `81_Menu` | Menu "Portal NF" na planilha | inc. 1 |
 | `82_Instalacao` | `instalarPortal` | inc. 1 |
 | `90_Testes` | Testes (`testarTudo`) | inc. 0 (alterado no 1) |
 
 Apague o `Código.gs` inicial e substitua o conteúdo do `appsscript.json` pelo do repositório (fuso `America/Sao_Paulo`, V8).
 
-Propriedades do script: **nenhuma** por enquanto.
+Propriedades do script (**Configurações do projeto → Propriedades do script**):
+
+| Propriedade | Valor |
+|---|---|
+| `AGENDAZAP_TOKEN` | Token da API do AgendaZap (o mesmo do `api-agendazap-v3.md`). Nunca na planilha nem no GitHub. |
+
+As propriedades `PACOTE_*` e `FILA_ULTIMO_ENVIO` são criadas pelo próprio sistema: não mexa.
 
 ## 3. Instalar a estrutura
 
@@ -47,7 +71,9 @@ A função pode ser rodada de novo a qualquer momento: ela só cria o que falta 
 - preenche `Parametros` com os valores da especificação, incluindo `modelo_relatorio.{Área}` e `ajuste_manual.{Área}` para cada aba do cadastro (Clínica geral = `pega_plantao` / `sim`; demais = `v1_atual` / `nao`);
 - cria **`Portal NF · Estado`** (aba `Bloqueios`) e **`Portal NF · Logs`** (`Log_{Área}`, `Log_Gestão`, `Log_Falhas_Sistema`) na mesma pasta da configuração e grava os IDs em `Parametros`;
 - acha ou cria a pasta **`Sistema de notas fiscais`** ao lado e grava o ID em `drive.raiz_id`;
-- instala os gatilhos que limpam o cache quando a configuração ou o cadastro mudam;
+- cria na `Portal NF · Estado` as abas `Ciclos`, `Valores`, `NFs`, `Travamentos`, `Fila` e `Emails`;
+- inclui em `Templates_Email` os tipos `no_prazo` e `atrasados` (edite o texto à vontade; placeholders `{area} {mes} {inicio} {fim} {pendentes} {prazo_nf}`);
+- instala os gatilhos: os dois que limpam o cache quando a configuração ou o cadastro mudam e os de tempo (`gatilhoMinuto`: fila de WhatsApp, PDFs individuais e retomada de OK; `gatilhoCincoMinutos`: e-mails; `gatilhoDezMinutos`: rodadas de WhatsApp);
 - valida tudo. O registro de execução termina com **`✅ Configuração válida`** ou com **`❌ Configuração inválida: {motivo}`**.
 
 Confira em `Parametros`:
@@ -63,7 +89,7 @@ Depois de abrir de novo a planilha de configuração aparece o menu **Portal NF*
 
 Selecione **`testarTudo`** e clique em **Executar**.
 
-- Deu certo: o registro de execução termina com **`✅ 42/42 testes passaram`**.
+- Deu certo: o registro de execução termina com **`✅ 54/54 testes passaram`**.
 - Deu errado: cada falha aparece com **`❌`**, o caso e o valor esperado × obtido. Me envie essas linhas.
 
 O teste de bloqueio cria uma planilha temporária ("Portal NF · teste (apagar)") e a manda para a lixeira no fim. Os outros não tocam nas planilhas reais.
@@ -80,5 +106,23 @@ O teste de bloqueio cria uma planilha temporária ("Portal NF · teste (apagar)"
 - **Gestão:** https://nf-mediquo.vercel.app/gestao/ → login da aba Gestão → escolha da área. O Admin vê a lista de CPFs bloqueados e desbloqueia com dois cliques.
 - **Bloqueio:** 3 tentativas erradas seguidas com um CPF do cadastro → "Acesso bloqueado. Procure a gestão." até um Admin desbloquear (tela de gestão ou menu da planilha).
 - **Configuração inválida:** apague um valor obrigatório em `Parametros` (ex.: `fila.inicio_diario`) → o login mostra "Sistema temporariamente indisponível." Desfaça e use *Portal NF → Recarregar configuração*.
+
+## 7. Modo teste (antes de liberar para todos)
+
+Em `Parametros`:
+
+| Chave | Valor | Efeito |
+|---|---|---|
+| `teste.ativo` | `sim` | WhatsApp **só** para quem está na aba **Gestão** do cadastro, e só no número da coluna D (nunca o da contabilidade). Num OK da Psicologia: Gabriela e Alícia (estão no relatório) e, como extras, Leandro, Thamyres, Ivan e Natália. E-mails ao financeiro vão para `email.alerta`, com `[TESTE]` no assunto. Tudo o que é gravado fica separado (chaves `TESTE-…`, pastas `[TESTE] …`): ao desligar, a produção começa do zero. A tela mostra a faixa **MODO TESTE**. |
+| `teste.deslocamento_dias` | `0` (ou N) | Adianta o relógio do ciclo em N dias, para testar antes da data. Ex.: em 19/12, `2` faz o sistema agir como em 21/12. Logs, Drive e horários do AgendaZap usam o relógio real. |
+
+Roteiro sugerido (o relatório de Psicologia anexado é do ciclo de Dezembro, 21/11–20/12/2026, que vira operacional em **21/12**):
+
+1. `teste.ativo = sim` (e `teste.deslocamento_dias = 2` se for antes de 21/12). *Portal NF → Recarregar configuração*.
+2. `/gestao/` → login da Gabriela → Psicologia → escolher `relatorio_horas_atual.xlsx` → conferir (35 profissionais, R$ 63.380,00, avisos de Elaine, Ana Carolina, Marina Aguillar e Débora Ferreira) → **Publicar (OK)** → **Confirmar publicação**.
+3. Em até 2 minutos a fila começa: 2 agendamentos por minuto no AgendaZap (aba `Fila` da planilha Estado mostra `ENVIADO`, com o ID do AgendaZap). São 6 pessoas, todas da Gestão.
+4. `/` → login da Gabriela → Profissional → o painel mostra R$ 2.635,00 → enviar a NF dela. Aceita: aparece "NF recebida" e o arquivo vai para `Sistema de notas fiscais/Psicologia/[TESTE] Dezembro: 21-11-26 a 20-12-26/Notas fiscais`. Com erro: quarentena e trava (a tela mostra o que está errado); a NF cancelada destrava.
+5. Depois do prazo da NF (+1 min), o e-mail "no prazo" chega para `email.alerta`, com a planilha base, os PDFs individuais e as NFs aceitas.
+6. Para encerrar o teste: `teste.ativo = nao` e `teste.deslocamento_dias = 0`. Os registros `TESTE-…` podem ficar (são ignorados) ou ser apagados à mão.
 
 **Para atualizar o código depois:** cole os arquivos novos, rode `instalarPortal` e `testarTudo` e publique uma **Nova versão** da implantação existente. "Nova implantação" cria outra URL.

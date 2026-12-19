@@ -72,7 +72,12 @@ const CHAVES_CONFIG = Object.freeze({
   emailDestinatario: 'email.destinatario',
   emailAlerta: 'email.alerta',
   emailSemPendentes: 'email.texto_sem_pendentes',
+  testeAtivo: 'teste.ativo',
+  testeDeslocamentoDias: 'teste.deslocamento_dias',
 });
+
+/** Tipos de template de e-mail exigidos (§13). */
+const TEMPLATES_EXIGIDOS = Object.freeze(['no_prazo', 'atrasados']);
 
 /**
  * @readonly
@@ -115,6 +120,7 @@ const PREFIXOS_AREA = Object.freeze({
  * @property {string[]} siglas                     Normalizadas (maiúsculas, sem acento).
  * @property {string[]} particulas                 Normalizadas.
  * @property {DeParaRelatorio[]} deParaRelatorio
+ * @property {{ativo: boolean, deslocamentoDias: number}} teste  Modo teste (ver 07_ModoTeste.gs).
  */
 
 /**
@@ -283,6 +289,31 @@ const lerTemplatesEmail = (linhas) => linhas.reduce((acc, linha) => {
 }, {});
 
 /**
+ * Confere se os templates exigidos existem.
+ * @param {Record<string, TemplateEmail>} templates
+ * @returns {Record<string, TemplateEmail>}
+ * @throws {ConfigError}
+ */
+const exigirTemplates = (templates) => {
+  const falta = TEMPLATES_EXIGIDOS.find((tipo) => !Object.prototype.hasOwnProperty.call(templates, tipo));
+  if (falta) throw new ConfigError(`${ABAS_CONFIG.TEMPLATES_EMAIL}: falta o tipo ${falta}`);
+  return templates;
+};
+
+/**
+ * `sim`/`nao` estrito.
+ * @param {Record<string, string>} parametros
+ * @param {string} chave
+ * @returns {boolean}
+ * @throws {ConfigError}
+ */
+const lerSimNaoConfig = (parametros, chave) => {
+  const valor = lerTextoConfig(parametros, chave).toLowerCase();
+  if (valor !== 'sim' && valor !== 'nao') throw new ConfigError(`${chave}: esperado sim ou nao`);
+  return valor === 'sim';
+};
+
+/**
  * Lista de palavras de uma coluna (siglas, partículas), normalizadas e sem repetição.
  * @param {Array<Array<string>>} linhas
  * @param {string} aba
@@ -361,10 +392,14 @@ const validarConfig = (bruta, listaAreas) => {
       alerta: lerEmailsConfig(p, C.emailAlerta),
       textoSemPendentes: lerTextoConfig(p, C.emailSemPendentes),
     },
-    templatesEmail: lerTemplatesEmail(bruta.templatesEmail),
+    templatesEmail: exigirTemplates(lerTemplatesEmail(bruta.templatesEmail)),
     siglas: lerListaPalavras(bruta.siglas, ABAS_CONFIG.SIGLAS),
     particulas: lerListaPalavras(bruta.particulas, ABAS_CONFIG.PARTICULAS),
     deParaRelatorio: lerDeParaRelatorio(bruta.dePara, listaAreas),
+    teste: {
+      ativo: lerSimNaoConfig(p, C.testeAtivo),
+      deslocamentoDias: lerInteiroConfig(p, C.testeDeslocamentoDias, 0, 60),
+    },
   };
 };
 

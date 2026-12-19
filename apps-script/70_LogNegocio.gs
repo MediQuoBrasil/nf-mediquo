@@ -153,3 +153,57 @@ const registrarLogGestao = (config, evento) => anexarLogs(config, [{
   valores: [evento.tipo, new Date(evento.instante), evento.gestor, evento.area, evento.status,
     celulaTextoDigitos(evento.cpf), evento.cid],
 }], evento.cid);
+
+/**
+ * Textos da coluna Resultado para upload de NF (§4.4).
+ * @readonly
+ */
+const RESULTADOS_UPLOAD = Object.freeze({
+  SUCESSO: 'Sucesso',
+  SUCESSO_ATRASO: 'Sucesso - atraso',
+  NAO_CANCELADA: 'Recusado - não é cancelada',
+  NAO_NFSE: 'Recusado - arquivo não é NFS-e',
+  JA_RECEBIDA: 'Recusado - NF já recebida',
+  REPETIDA: 'Recusado - NF repetida',
+  CANCELADA_SEM_TRAVA: 'Recusado - NF cancelada',
+  FORA_DO_PRAZO: 'Recusado - envio fechado',
+});
+
+/**
+ * Upload de NF no log da área (coluna Tipo = "Upload").
+ * @param {ConfigPortal} config
+ * @param {string} area
+ * @param {EventoLoginArea} evento `resultado` livre (ver RESULTADOS_UPLOAD).
+ * @returns {void}
+ */
+const registrarUploadArea = (config, area, evento) => anexarLogs(config, [{
+  aba: nomeAbaLogArea(area),
+  modelo: MODELOS_ABA_LOG.AREA,
+  valores: ['Upload', new Date(evento.instante), evento.quem, evento.resultado, evento.nome,
+    celulaTextoDigitos(evento.cpf), evento.cid],
+}], evento.cid);
+
+/**
+ * @typedef {Object} EventoFalhaSistema
+ * @property {string} tipoUpload  'NF' | 'Planilha'.
+ * @property {string} area
+ * @property {string} quem
+ * @property {string} nome
+ * @property {string} etapa
+ * @property {string} codigoMensagem
+ * @property {string} cid
+ * @property {number} tentativas
+ * @property {number} instante
+ */
+
+/**
+ * Falha de sistema (nunca aparece como "Falha - …" no log da área).
+ * @param {ConfigPortal} config
+ * @param {EventoFalhaSistema} e
+ * @returns {void}
+ */
+const registrarFalhaSistema = (config, e) => anexarLogs(config, [{
+  aba: ABAS_LOG.FALHAS,
+  modelo: MODELOS_ABA_LOG.FALHAS,
+  valores: [new Date(e.instante), e.tipoUpload, e.area, e.quem, e.nome, e.etapa, e.codigoMensagem.slice(0, 300), e.cid, e.tentativas],
+}], e.cid);

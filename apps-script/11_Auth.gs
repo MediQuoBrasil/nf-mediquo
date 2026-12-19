@@ -254,7 +254,41 @@ const acaoLoginProfissional = (dados, contexto) => {
     area: '',
     quem: '',
   }, contexto.instante);
-  return { sessao: token, ...sessaoPublica(sessao) };
+  return { sessao: token, ...sessaoPublica(sessao), ...painelDaSessao(config, pessoa.cpf, validos, contexto.instante) };
+};
+
+/**
+ * Painel autoritativo (mesmo formato do conteúdo do pacote) + ciclos e relógio do servidor.
+ * @param {ConfigPortal} config
+ * @param {string} cpf
+ * @param {RegistroArea[]} registros
+ * @param {number} instante
+ * @returns {{painel: PainelPessoa, ciclos: Record<string, CicloPublico>, agora: number, deslocamentoMs: number, teste: boolean}}
+ */
+const painelDaSessao = (config, cpf, registros, instante) => {
+  const dados = lerDadosPainel(config, instante);
+  return {
+    painel: montarPainelPessoa(config, cpf, registros, dados, indexarDadosPainel(dados)),
+    ciclos: ciclosPublicos(dados),
+    agora: instante,
+    deslocamentoMs: deslocamentoDoCiclo(config),
+    teste: config.teste.ativo,
+  };
+};
+
+/**
+ * `prof.painel`: painel atual da sessão do profissional (recarregar a página, depois da NF).
+ * @param {Record<string, unknown>} _dados
+ * @param {ContextoAcao & ContextoAutenticado} contexto
+ * @returns {ReturnType<typeof painelDaSessao>}
+ * @throws {ErroPortal} PROIBIDO para sessão da gestão.
+ */
+const acaoPainelProfissional = (_dados, contexto) => {
+  const { sessao, config, indice } = contexto;
+  if (sessao.tipo !== 'prof') throw new ErroPortal(CODIGOS_ERRO.PROIBIDO, 'painel só para profissional');
+  const pessoa = buscarPessoa(indice, sessao.cpf);
+  const registros = pessoa.registros.filter((r) => sessao.areas.includes(r.area));
+  return painelDaSessao(config, sessao.cpf, registros, contexto.instante);
 };
 
 /**
@@ -321,7 +355,9 @@ const acaoLoginGestao = (dados, contexto) => {
     area: '',
     quem: '',
   }, contexto.instante);
-  return { sessao: token, ...sessaoPublica(sessao) };
+  return {
+    sessao: token, ...sessaoPublica(sessao), areasConfig: config.areas, agora: contexto.instante, teste: config.teste.ativo,
+  };
 };
 
 /**

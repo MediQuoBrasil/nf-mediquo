@@ -55,6 +55,7 @@ const ADMIN_CADASTRO = 'ADMIN';
  * @property {string} codigo
  * @property {boolean} admin
  * @property {string[]} areas  Áreas permitidas (todas, se admin).
+ * @property {string} telefonePro Só dígitos (coluna D). Usado pelo modo teste do WhatsApp.
  */
 
 /**
@@ -239,6 +240,7 @@ const indexarCadastro = (abas, listaAreas) => {
         codigo: base.codigo,
         admin: acesso.admin,
         areas: acesso.areas,
+        telefonePro: somenteDigitos(celulas[C.TELEFONE_PRO]),
       };
     });
   });
