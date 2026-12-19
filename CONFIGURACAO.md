@@ -144,16 +144,21 @@ O BFF só aceita uma `GAS_URL` no formato `https://script.google.com/macros/s/{i
    node -v
    ```
    Se não começar com `v22`, rode `nvm install 22` e confira de novo.
-5. Informe o endereço e o segredo e rode o teste (uma linha por vez):
+5. Crie um arquivo com o endereço e o segredo (sem digitar nada no terminal):
+   - No painel de arquivos à esquerda, clique com o botão direito num espaço vazio → **New File…** e dê o nome **`.env.ping`** (com o ponto no começo).
+   - Cole as duas linhas abaixo, trocando pelos seus valores, e salve (**Ctrl+S** / **Cmd+S**):
+     ```
+     GAS_URL="https://script.google.com/macros/s/COLE_O_ID_AQUI/exec"
+     GAS_HMAC_SECRET="COLE_O_SEGREDO_AQUI"
+     ```
+   - Esse arquivo **nunca** vai para o GitHub: o `.gitignore` já ignora `.env*`.
+6. No terminal, rode:
    ```bash
-   export GAS_URL='https://script.google.com/macros/s/COLE_O_ID_AQUI/exec'
-   read -rs GAS_HMAC_SECRET && export GAS_HMAC_SECRET
-   node tools/ping-gas.mjs
+   node --env-file=.env.ping tools/ping-gas.mjs
    ```
-   - Na 1ª linha, cole a URL do passo A5 entre as aspas.
-   - Na 2ª linha, o terminal fica "parado": **cole o segredo e aperte Enter**. Ele não aparece na tela de propósito, e não fica no histórico.
-6. Leia o resultado (abaixo, "Como ler o resultado").
-7. Ao terminar: https://github.com/codespaces → **⋯ → Delete** no codespace, para não consumir a cota da organização.
+   No terminal do navegador, **Ctrl+C não copia**: ele interrompe o comando (o terminal mostra "código de saída 130"). Para colar no terminal, use o botão direito → **Paste** ou **Ctrl+Shift+V**.
+7. Leia o resultado (abaixo, "Como ler o resultado").
+8. Ao terminar, apague o arquivo `.env.ping` (botão direito → **Delete**) e depois o codespace: https://github.com/codespaces → **⋯ → Delete**, para não consumir a cota da organização.
 
 Se em **Create codespace** aparecer que a organização não permite, use o jeito 2.
 
@@ -165,7 +170,7 @@ Se em **Create codespace** aparecer que a organização não permite, use o jeit
    - **Windows:** abra a pasta no Explorador, clique com o botão direito num espaço vazio → **Abrir no Terminal**.
    - **Mac:** Finder → botão direito na pasta → **Novo Terminal na Pasta**.
 4. Rode o teste:
-   - **Mac/Linux:** os mesmos comandos do passo 5 do Jeito 1.
+   - **Mac/Linux:** crie o arquivo `.env.ping` como no passo 5 do Jeito 1 e rode o comando do passo 6.
    - **Windows (PowerShell):**
      ```powershell
      $env:GAS_URL = 'https://script.google.com/macros/s/COLE_O_ID_AQUI/exec'
