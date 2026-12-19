@@ -83,11 +83,11 @@ Confira no `appsscript.json` do editor: `"timeZone": "America/Sao_Paulo"` e `"ru
 
 ### A4. Segredo compartilhado (HMAC)
 
-1. Gere um segredo forte, uma vez só, num terminal (veja em A7 onde abrir um). Qualquer um dos dois comandos serve:
+1. Gere um segredo forte, uma vez só, num terminal (veja em A7 onde abrir um):
    ```bash
-   node -e "console.log(require('crypto').randomBytes(48).toString('base64'))"   # qualquer sistema com Node
-   openssl rand -base64 48                                                       # Mac/Linux/Codespaces
+   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
    ```
+   Sai uma sequência de 64 letras e números. Ela só tem letras e números de propósito: **um duplo clique seleciona o valor inteiro**, o que evita copiar pela metade.
    Guarde-o no cofre de senhas do setor. **Nunca** em planilha, e-mail, chat ou código.
 2. No Apps Script: **Configurações do projeto → Propriedades do script → Adicionar propriedade**:
 
