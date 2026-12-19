@@ -154,8 +154,10 @@ O BFF só aceita uma `GAS_URL` no formato `https://script.google.com/macros/s/{i
    - Esse arquivo **nunca** vai para o GitHub: o `.gitignore` já ignora `.env*`.
 6. No terminal, rode:
    ```bash
+   unset GAS_URL GAS_HMAC_SECRET
    node --env-file=.env.ping tools/ping-gas.mjs
    ```
+   O `unset` limpa valores digitados antes no terminal: **uma variável já existente no terminal vence o arquivo**, e o teste usaria o valor antigo sem avisar.
    No terminal do navegador, **Ctrl+C não copia**: ele interrompe o comando (o terminal mostra "código de saída 130"). Para colar no terminal, use o botão direito → **Paste** ou **Ctrl+Shift+V**.
 7. Leia o resultado (abaixo, "Como ler o resultado").
 8. Ao terminar, apague o arquivo `.env.ping` (botão direito → **Delete**) e depois o codespace: https://github.com/codespaces → **⋯ → Delete**, para não consumir a cota da organização.

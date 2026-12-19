@@ -9,8 +9,23 @@
  *
  * Usa o mesmo cliente do BFF (server/gas-client.js): se passar aqui, a assinatura,
  * o relógio, o fuso e a implantação do Web App estão corretos. Nunca imprime o segredo.
+ *
+ * Atenção: com `--env-file`, uma variável já exportada no terminal **vence** o arquivo.
+ * Em caso de dúvida, rode `unset GAS_URL GAS_HMAC_SECRET` antes (ou abra um terminal novo).
  */
 
+/**
+ * Tamanho e impressão digital (8 primeiros hex do SHA-256) do segredo local,
+ * para comparar com o Apps Script sem expor o valor.
+ * @returns {string}
+ */
+const descreverSegredoLocal = () => {
+  const segredo = process.env.GAS_HMAC_SECRET ?? '';
+  const impressao = createHash('sha256').update(segredo, 'utf8').digest('hex').slice(0, 8);
+  return `tamanho=${segredo.length} impressao=${impressao}`;
+};
+
+import { createHash } from 'node:crypto';
 import { novoIdCorrelacao } from '../server/correlacao.js';
 import { chamarGas } from '../server/gas-client.js';
 
@@ -24,6 +39,9 @@ const main = async () => {
     if (!resposta.ok) {
       console.error(`Apps Script recusou: ${resposta.codigo} (${resposta.mensagem ?? 'sem mensagem'})`);
       console.error(`ID de correlação para buscar nos logs do Apps Script: ${cid}`);
+      if (resposta.codigo === 'NAO_AUTORIZADO') {
+        console.error(`Segredo usado neste teste: ${descreverSegredoLocal()} (compare com o Apps Script)`);
+      }
       return 1;
     }
     console.log('Ponte OK:', JSON.stringify(resposta.dados));
