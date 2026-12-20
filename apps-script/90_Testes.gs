@@ -893,7 +893,6 @@ const testesModelosV2V3 = () => {
         detalhe: {
           tipo: 'plantoes',
           linhas: [{
-            tipo: 'Normal',
             inicio: '',
             fim: '',
             entrada: '',

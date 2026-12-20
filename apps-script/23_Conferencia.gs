@@ -133,13 +133,13 @@ const linhaDia = (l, rotulo) => ({
 });
 
 /**
- * Linha de detalhe do Pega Plantão (um plantão). A coluna L é só informativa.
+ * Linha de detalhe do Pega Plantão (um plantão). A coluna L é só informativa; a coluna "Tipo"
+ * da planilha é ignorada (não é aceita nem guardada).
  * @param {Record<string, unknown>} l
  * @param {string} rotulo
  * @returns {Record<string, unknown>}
  */
 const linhaPlantao = (l, rotulo) => ({
-  tipo: textoLimpo(l.tipo, 40),
   inicio: textoLimpo(l.inicio, 20),
   fim: textoLimpo(l.fim, 20),
   entrada: textoLimpo(l.entrada, 20),

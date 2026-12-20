@@ -57,9 +57,9 @@ import { formatarInstante, situacaoDaArea } from './situacao.js';
 /** @type {Readonly<Record<string, {cab: string[], num: number, celulas: (l: Record<string, any>) => string[]}>>} */
 const COLUNAS_DETALHE = Object.freeze({
   plantoes: {
-    cab: ['Tipo', 'Início', 'Fim', 'Duração', 'Valor'],
-    num: 2,
-    celulas: (l) => [l.tipo, l.inicio, l.fim, l.duracao, formatMoney(l.valorCentavos)],
+    cab: ['Início', 'Fim', 'Duração', 'Valor'],
+    num: 1,
+    celulas: (l) => [l.inicio, l.fim, l.duracao, formatMoney(l.valorCentavos)],
   },
   dias: {
     cab: ['Data', 'Dia', 'Horas', 'R$/hora', 'Valor'],

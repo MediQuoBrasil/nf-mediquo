@@ -39,9 +39,9 @@ const tabelaDetalheHtml = (detalhe) => {
       + `<th class="n">Atendimentos</th></tr></thead><tbody>${linhas}</tbody></table>`;
   }
   if (detalhe.tipo === 'plantoes') {
-    const linhas = detalhe.linhas.map((l) => `<tr><td>${escaparHtml(l.tipo)}</td><td>${escaparHtml(l.inicio)}</td>`
+    const linhas = detalhe.linhas.map((l) => `<tr><td>${escaparHtml(l.inicio)}</td>`
       + `<td>${escaparHtml(l.fim)}</td><td>${escaparHtml(l.duracao)}</td><td class="n">${reais(Number(l.valorCentavos) || 0)}</td></tr>`).join('');
-    return '<table><thead><tr><th>Tipo</th><th>Início</th><th>Fim</th><th>Duração</th><th class="n">Valor</th></tr></thead>'
+    return '<table><thead><tr><th>Início</th><th>Fim</th><th>Duração</th><th class="n">Valor</th></tr></thead>'
       + `<tbody>${linhas}</tbody></table>`;
   }
   const linhas = detalhe.linhas.map((l) => `<tr${l.destaque ? ' class="d"' : ''}><td>${escaparHtml(formatarDataCivil(String(l.data)))}</td>`

@@ -5,7 +5,8 @@
  * (linha `Nome  -  CRM/UF`, cabeçalho "Setor", plantões, linha "Total"); "Total Geral" no fim.
  * As somas do "Total" de cada bloco são fórmulas sem valor gravado: o sistema soma os plantões.
  * Valor final = Σ coluna K ("Valor"), em centavos. A coluna L ("Valor Considerado") é só
- * informação no detalhe e nunca entra em cálculo (D13).
+ * informação no detalhe e nunca entra em cálculo (D13). A coluna B ("Tipo") é ignorada: não é
+ * lida, guardada nem exibida.
  */
 
 import { ErroPlanilha, paraCentavos } from '../xlsx-reader.js';
@@ -84,7 +85,6 @@ const adaptarPegaPlantao = (abas, area) => {
       while (l <= aba.ultimaLinha && texto(aba, `C${l}`) !== 'Total') {
         if (texto(aba, `A${l}`) !== '') {
           linhas.push({
-            tipo: texto(aba, `B${l}`),
             inicio: texto(aba, `C${l}`),
             fim: texto(aba, `D${l}`),
             entrada: texto(aba, `E${l}`),
