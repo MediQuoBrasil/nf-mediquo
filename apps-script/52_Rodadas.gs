@@ -5,8 +5,9 @@
  * | No OK                                              | NF Disponível | valor > 0               |
  * | Diárias, do dia seguinte ao OK até o dia do prazo  | NF Disponível | sem NF aceita           |
  * | Dia do prazo, nos `fila.critico_horarios`          | NF Crítico    | sem NF aceita           |
- * Gatilhos: `agendarRodadas` a cada 10 min (idempotente) e `enviarFila` a cada minuto
- * (até `fila.por_minuto` envios, 30 s entre eles, ritmo global guardado em Script Properties).
+ * Gatilhos: `agendarRodadas` a cada 10 min (idempotente) e `enviarFila` a cada minuto, num gatilho
+ * só dele (até `fila.por_minuto` envios, 30 s entre eles, numa escala global de horários guardada
+ * em Script Properties: a execução espera a vez em vez de pular o minuto).
  * Datas das rodadas seguem o relógio do ciclo; o `data_hora` do AgendaZap, o relógio real.
  * Modo teste: ver 07_ModoTeste.gs (só a aba Gestão, só o número da coluna D).
  */
@@ -161,10 +162,26 @@ const agendarRodadas = () => {
 /* ───────────────────────── Enviador ───────────────────────── */
 
 /**
- * Separa os próximos itens a enviar (marca ENVIANDO). Dentro do lock.
+ * Horários de envio desta execução (puro). Os envios ficam a `FILA.INTERVALO_MS` uns dos
+ * outros numa escala global: o primeiro sai em `max(agora, último + intervalo)`. Assim um
+ * gatilho que dispara alguns segundos antes do previsto espera a vez, em vez de perder o minuto.
+ * Se a vez estiver a mais de `FILA.ESPERA_MAX_MS` (outra execução já reservou), não há vagas.
+ * @param {number} agora
+ * @param {number} ultimo Horário do último envio reservado (0 = nenhum).
+ * @param {number} porExecucao `fila.por_minuto`.
+ * @returns {number[]} Instantes dos envios (vazio = deixar para a próxima execução).
+ */
+const horariosDeEnvio = (agora, ultimo, porExecucao) => {
+  const primeiro = Math.max(agora, ultimo + FILA.INTERVALO_MS);
+  if (primeiro - agora > FILA.ESPERA_MAX_MS) return [];
+  return Array.from({ length: porExecucao }, (_, i) => primeiro + (i * FILA.INTERVALO_MS));
+};
+
+/**
+ * Separa os próximos itens a enviar (marca ENVIANDO) e seus horários. Dentro do lock.
  * @param {ConfigPortal} config
  * @param {number} agora
- * @returns {{itens: ItemFila[], vazia: boolean}}
+ * @returns {{itens: ItemFila[], horarios: number[], vazia: boolean}}
  */
 const reservarItensFila = (config, agora) => comLockDoScript('fila.reservar', () => {
   const todos = lerFila(config);
@@ -175,12 +192,11 @@ const reservarItensFila = (config, agora) => comLockDoScript('fila.reservar', ()
   const elegiveis = prontos.filter((i) => i.proximaTentativa <= agora)
     .sort((a, b) => (b.prioridade - a.prioridade) || (a.criadoEm - b.criadoEm) || (a.linha - b.linha));
   const props = PropertiesService.getScriptProperties();
-  const ultimo = Number(props.getProperty(FILA.PROP_ULTIMO_ENVIO)) || 0;
-  const vagas = agora - ultimo < FILA.INTERVALO_MS ? 0 : config.fila.porMinuto;
-  const itens = elegiveis.slice(0, vagas).map((i) => ({ ...i, situacao: SITUACOES_FILA.ENVIANDO, proximaTentativa: agora }));
+  const horarios = horariosDeEnvio(agora, Number(props.getProperty(FILA.PROP_ULTIMO_ENVIO)) || 0, config.fila.porMinuto);
+  const itens = elegiveis.slice(0, horarios.length).map((i) => ({ ...i, situacao: SITUACOES_FILA.ENVIANDO, proximaTentativa: agora }));
   regravarItensFila(config, itens);
-  if (itens.length > 0) props.setProperty(FILA.PROP_ULTIMO_ENVIO, String(agora + ((itens.length - 1) * FILA.INTERVALO_MS)));
-  return { itens, vazia: prontos.length === 0 };
+  if (itens.length > 0) props.setProperty(FILA.PROP_ULTIMO_ENVIO, String(horarios[itens.length - 1]));
+  return { itens, horarios, vazia: prontos.length === 0 };
 });
 
 /**
@@ -234,7 +250,13 @@ const enviarItemFila = (config, indice, item, memoria, agora) => {
   const contato = contatoDoItem(config, indice, item);
   const numero = contato ? contato.numero : '';
   if (!contato || (numero.length !== 10 && numero.length !== 11)) {
-    return { ...item, situacao: SITUACOES_FILA.ERRO, ultimoErro: 'telefone inválido ou ausente' };
+    return {
+      ...item,
+      situacao: SITUACOES_FILA.ERRO,
+      ultimoErro: 'telefone inválido ou ausente',
+      telefoneTentativa: numero,
+      nomeTentativa: contato ? contato.nome : '',
+    };
   }
   const atendente = item.tipo === TIPOS_FILA.CRITICO ? config.agendazap.atendentes.critico : config.agendazap.atendentes.disponivel;
   const recusados = new Set();
@@ -266,23 +288,29 @@ const enviarItemFila = (config, indice, item, memoria, agora) => {
     };
   }
   return {
-    ...item, situacao: SITUACOES_FILA.ERRO, tentativas, ultimoErro: ultimo.motivo,
+    ...item,
+    situacao: SITUACOES_FILA.ERRO,
+    tentativas,
+    ultimoErro: ultimo.motivo,
+    telefoneTentativa: `55${numero}`,
+    nomeTentativa: contato.nome,
   };
 };
 
 /**
- * Gatilho (1 min): envia até `fila.por_minuto` itens, 30 s entre eles.
+ * Gatilho (1 min, só dele): envia até `fila.por_minuto` itens, cada um no seu horário da escala.
  * @returns {void}
  */
 const enviarFila = () => {
   if (cacheLerJson(FILA.CACHE_VAZIA) !== null) return;
   const config = obterConfig();
   const agora = Date.now();
-  const { itens, vazia } = reservarItensFila(config, agora);
+  const { itens, horarios, vazia } = reservarItensFila(config, agora);
   if (vazia) {
     cacheGravarJson(FILA.CACHE_VAZIA, true, 600);
     return;
   }
+  logTecnico('info', 'fila', 'envios reservados', { itens: itens.length, esperaMs: itens.length > 0 ? horarios[0] - agora : null });
   if (itens.length === 0) return;
   const indice = obterIndiceCadastro(config);
   const nfs = lerNfs(config);
@@ -296,7 +324,8 @@ const enviarFila = () => {
   };
   const memoria = new Map();
   itens.forEach((item, i) => {
-    if (i > 0) Utilities.sleep(FILA.INTERVALO_MS);
+    const espera = horarios[i] - Date.now();
+    if (espera > 0) Utilities.sleep(espera);
     const momento = Date.now();
     let final;
     try {
@@ -318,5 +347,6 @@ const enviarFila = () => {
       if (erro instanceof ConfigError) alertarAdmin(config, 'Fila de WhatsApp parada', `Configuração do AgendaZap inválida: ${erro.message}`);
     }
     regravarItensFila(config, [final]);
+    logTecnico('info', 'fila', 'item processado', { situacao: final.situacao, tentativas: final.tentativas, ms: Date.now() - momento });
   });
 };

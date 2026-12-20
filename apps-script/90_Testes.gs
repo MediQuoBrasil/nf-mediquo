@@ -675,6 +675,13 @@ const testesRegrasPortal = () => rodarSuite('Regras do portal', [
     '[[0,1],[2],[3]]',
     'partes',
   )],
+  ['Fila: escala de envios espera a vez em vez de pular o minuto', () => {
+    const t = 1000000;
+    afirmarIgual(horariosDeEnvio(t, 0, 2).join(), `${t},${t + 30000}`, 'primeira execução');
+    afirmarIgual(horariosDeEnvio(t + 55000, t + 30000, 2).join(), `${t + 60000},${t + 90000}`, 'gatilho 5 s adiantado espera');
+    afirmarIgual(horariosDeEnvio(t + 70000, t + 30000, 2)[0], t + 70000, 'gatilho atrasado sai na hora');
+    afirmarIgual(horariosDeEnvio(t + 20000, t + 30000, 2).length, 0, 'outra execução já reservou');
+  }],
 ]);
 
 /* ───────────────────────── Casos de borda (incremento 9) ───────────────────────── */

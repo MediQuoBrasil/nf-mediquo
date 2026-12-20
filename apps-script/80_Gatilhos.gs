@@ -60,9 +60,13 @@ const instalarGatilhos = (configId, cadastroId) => {
   return feitos;
 };
 
-/** Gatilhos de tempo (5 de 20 permitidos por script, contando os 2 onChange). */
+/**
+ * Gatilhos de tempo (6 de 20 permitidos por script, contando os 2 onChange). A fila tem
+ * gatilho próprio: não espera retomada de OK nem geração de PDFs (até 2 min) na mesma execução.
+ */
 const GATILHOS_TEMPO = Object.freeze([
   Object.freeze({ handler: 'gatilhoMinuto', minutos: 1 }),
+  Object.freeze({ handler: 'gatilhoFila', minutos: 1 }),
   Object.freeze({ handler: 'gatilhoDezMinutos', minutos: 10 }),
   Object.freeze({ handler: 'gatilhoCincoMinutos', minutos: 5 }),
 ]);
@@ -93,13 +97,20 @@ const rodarTarefa = (nome, tarefa) => {
 };
 
 /**
- * A cada minuto: retomar publicações, enviar a fila e gerar PDFs individuais.
+ * A cada minuto: retomar publicações e gerar PDFs individuais.
  * @returns {void}
  */
 function gatilhoMinuto() {
   rodarTarefa('retomarPublicacoes', retomarPublicacoes);
-  rodarTarefa('enviarFila', enviarFila);
   rodarTarefa('gerarPdfsIndividuais', () => gerarPdfsIndividuais(2 * 60 * 1000));
+}
+
+/**
+ * A cada minuto: enviar a fila de WhatsApp.
+ * @returns {void}
+ */
+function gatilhoFila() {
+  rodarTarefa('enviarFila', enviarFila);
 }
 
 /**

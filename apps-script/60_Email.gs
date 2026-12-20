@@ -3,12 +3,15 @@
  *
  * Um e-mail por área e tipo. Gatilho de 5 min envia os vencidos (relógio do ciclo):
  *  - `no_prazo` (prazo da NF + N min): planilha base + NFs aceitas no prazo + todos os PDFs
- *    individuais. Sempre enviado;
+ *    individuais (num ZIP). Sempre enviado;
  *  - `atrasados` (último dia, 23:59): planilha base + NFs aceitas na janela de atraso + PDFs
- *    individuais dos atrasados. Só se houver nota.
+ *    individuais dos atrasados (num ZIP). Só se houver nota.
+ * As NFs vão uma a uma; os relatórios individuais, num único ZIP (psicologia passa de 30).
  * Quarentena nunca entra. Anexos ≤ 24 MB por mensagem; acima disso, partes "(1/2)", "(2/2)"
- * (a parte 1 leva a planilha e os PDFs individuais). Todo corpo traz o link da pasta do ciclo.
+ * (a parte 1 leva a planilha e o ZIP). O link da pasta do ciclo só vai no alerta de falha.
  * No máximo uma vez: `ENVIANDO` sem `ENVIADO` (execução caiu no meio) vira alerta, sem reenvio.
+ * O lock de script só cobre a reserva (gravar `ENVIANDO`); montar anexos e enviar ficam fora
+ * dele, para não segurar a fila de WhatsApp nem os envios de NF.
  * Modo teste: vai para `email.alerta`, com "[TESTE]" no assunto.
  */
 
@@ -62,6 +65,15 @@ const preencherTemplate = (texto, valores) => texto.replace(/\{([a-z_]+)\}/g, (t
 ));
 
 /**
+ * Versão HTML do corpo. Sem ela, o Gmail quebra o texto simples em ~76 caracteres
+ * no meio da frase. Texto escapado (vem de template e de nomes do cadastro); só `\n` vira `<br>`.
+ * @param {string} texto Corpo em texto simples, já preenchido.
+ * @returns {string}
+ */
+const corpoHtmlEmail = (texto) => `<div style="font-family:Arial,sans-serif;font-size:14px">${
+  escaparHtml(texto).replace(/\r?\n/g, '<br>')}</div>`;
+
+/**
  * Divide os anexos em partes de até 24 MB, mantendo a ordem (a parte 1 começa pelos fixos).
  * @param {Array<{bytes: number}>} anexos
  * @param {number} maxBytes
@@ -102,6 +114,35 @@ const gravarEmail = (config, r, linha) => {
 };
 
 /**
+ * Nomes únicos dentro do ZIP (duas pessoas com o mesmo nome viram "NOME (2).pdf").
+ * @param {GoogleAppsScript.Base.Blob[]} blobs
+ * @returns {GoogleAppsScript.Base.Blob[]}
+ */
+const nomesUnicosNoZip = (blobs) => {
+  const vistos = new Map();
+  return blobs.map((b) => {
+    const nome = b.getName();
+    const n = (vistos.get(nome) || 0) + 1;
+    vistos.set(nome, n);
+    return n === 1 ? b : b.setName(nome.replace(/(\.pdf)?$/i, ` (${n})$1`));
+  });
+};
+
+/**
+ * ZIP dos relatórios individuais do e-mail.
+ * @param {RegistroCiclo} ciclo
+ * @param {string} tipo 'no_prazo' | 'atrasados'.
+ * @param {GoogleAppsScript.Base.Blob[]} pdfs
+ * @returns {GoogleAppsScript.Base.Blob}
+ */
+const zipIndividuais = (ciclo, tipo, pdfs) => {
+  const m = ciclo.marcos;
+  const nome = `Relatorios individuais - ${ciclo.area} - ${m.mesReferencia.nome} ${m.mesReferencia.ano}`
+    + `${ciclo.versao > 1 ? ` v${ciclo.versao}` : ''}${tipo === 'atrasados' ? ' - atrasados' : ''}.zip`;
+  return Utilities.zip(nomesUnicosNoZip(pdfs), nome);
+};
+
+/**
  * Anexos e pendentes de um e-mail.
  * @param {ConfigPortal} config
  * @param {RegistroCiclo} ciclo
@@ -116,9 +157,10 @@ const montarAnexosEmail = (config, ciclo, tipo) => {
   const comNf = new Set(nfs.map((n) => n.cpf));
   const atrasados = new Set(daJanela.map((n) => n.cpf));
   const individuais = valores.filter((v) => v.pdfId !== '' && (tipo === 'no_prazo' || atrasados.has(v.cpf)));
+  const pdfs = individuais.map((v) => DriveApp.getFileById(v.pdfId).getBlob());
   const blobs = [
     DriveApp.getFileById(ciclo.arquivoBaseId).getBlob(),
-    ...individuais.map((v) => DriveApp.getFileById(v.pdfId).getBlob()),
+    ...(pdfs.length > 0 ? [zipIndividuais(ciclo, tipo, pdfs)] : []),
     ...daJanela.map((n) => DriveApp.getFileById(n.arquivoId).getBlob()),
   ];
   return {
@@ -130,32 +172,51 @@ const montarAnexosEmail = (config, ciclo, tipo) => {
 };
 
 /**
- * Envia um tipo de e-mail de um ciclo (todas as partes).
+ * Envia um tipo de e-mail de um ciclo (todas as partes). Anexos montados e e-mail enviado fora
+ * do lock; o lock só confere que ninguém começou e grava as partes como `ENVIANDO` (reserva).
  * @param {ConfigPortal} config
  * @param {RegistroCiclo} ciclo
  * @param {string} tipo
- * @param {Map<string, {situacao: string, linha: number}>} registros
  * @returns {void}
  */
-const enviarEmailDoCiclo = (config, ciclo, tipo, registros) => {
+const enviarEmailDoCiclo = (config, ciclo, tipo) => {
   const base = `${ciclo.chave}|${tipo}`;
   const {
     anexos, tamanhos, notas, pendentes,
   } = montarAnexosEmail(config, ciclo, tipo);
-  if (tipo === 'atrasados' && notas === 0) {
-    gravarEmail(config, {
-      chave: `${base}|1`,
-      ciclo: ciclo.chave,
-      area: ciclo.area,
-      tipo,
-      parte: '1/1',
-      situacao: EMAIL.SITUACOES.SEM_NOTAS,
-      enviadoEm: null,
-      anexos: 0,
-      bytes: 0,
-    }, 0);
-    return;
-  }
+  const semNotas = tipo === 'atrasados' && notas === 0;
+  const partes = semNotas ? [] : dividirAnexos(tamanhos.map((bytes) => ({ bytes })), EMAIL.MAX_BYTES);
+  const reservadas = comLockDoScript(`email.${ciclo.chave}.${tipo}`, () => {
+    if ([...lerEmails(config).keys()].some((k) => k.startsWith(`${base}|`))) return [];
+    if (semNotas) {
+      gravarEmail(config, {
+        chave: `${base}|1`,
+        ciclo: ciclo.chave,
+        area: ciclo.area,
+        tipo,
+        parte: '1/1',
+        situacao: EMAIL.SITUACOES.SEM_NOTAS,
+        enviadoEm: null,
+        anexos: 0,
+        bytes: 0,
+      }, 0);
+      return [];
+    }
+    return partes.map((indices, p) => {
+      const resumo = {
+        chave: `${base}|${p + 1}`,
+        ciclo: ciclo.chave,
+        area: ciclo.area,
+        tipo,
+        parte: `${p + 1}/${partes.length}`,
+        anexos: indices.length,
+        bytes: indices.reduce((a, i) => a + tamanhos[i], 0),
+      };
+      const linha = gravarEmail(config, { ...resumo, situacao: EMAIL.SITUACOES.ENVIANDO, enviadoEm: null }, 0);
+      return { indices, resumo, linha };
+    });
+  });
+  if (reservadas.length === 0) return;
   const m = ciclo.marcos;
   const valores = {
     area: ciclo.area,
@@ -166,29 +227,23 @@ const enviarEmailDoCiclo = (config, ciclo, tipo, registros) => {
     prazo_nf: textoPrazoNf(m.prazoNf),
   };
   const template = config.templatesEmail[tipo];
-  const partes = dividirAnexos(tamanhos.map((bytes) => ({ bytes })), EMAIL.MAX_BYTES);
   const link = `\n\nPasta do ciclo: https://drive.google.com/drive/folders/${ciclo.pastaId}`;
-  partes.forEach((indices, p) => {
-    const parte = `${p + 1}/${partes.length}`;
-    const chave = `${base}|${p + 1}`;
-    if (registros.has(chave)) return;
-    const resumo = {
-      chave, ciclo: ciclo.chave, area: ciclo.area, tipo, parte, anexos: indices.length, bytes: indices.reduce((a, i) => a + tamanhos[i], 0),
-    };
-    const linha = gravarEmail(config, { ...resumo, situacao: EMAIL.SITUACOES.ENVIANDO, enviadoEm: null }, 0);
+  const corpo = preencherTemplate(template.corpo, valores);
+  reservadas.forEach(({ indices, resumo, linha }) => {
     try {
-      const sufixo = partes.length > 1 ? ` (${parte})` : '';
+      const sufixo = reservadas.length > 1 ? ` (${resumo.parte})` : '';
       MailApp.sendEmail({
         to: destinatariosEmail(config).join(','),
         subject: `${config.teste.ativo ? '[TESTE] ' : ''}${preencherTemplate(template.assunto, valores)}${sufixo}`,
-        body: `${preencherTemplate(template.corpo, valores)}${link}`,
+        body: corpo,
+        htmlBody: corpoHtmlEmail(corpo),
         attachments: indices.map((i) => anexos[i]),
       });
       gravarEmail(config, { ...resumo, situacao: EMAIL.SITUACOES.ENVIADO, enviadoEm: Date.now() }, linha);
     } catch (erro) {
       gravarEmail(config, { ...resumo, situacao: EMAIL.SITUACOES.ERRO, enviadoEm: null }, linha);
-      logErroTecnico('email', 'falha ao enviar e-mail ao financeiro', erro, { chave });
-      const corpoAlerta = `Falha ao enviar ${chave}. Envie manualmente a partir da pasta do ciclo.${link}`;
+      logErroTecnico('email', 'falha ao enviar e-mail ao financeiro', erro, { chave: resumo.chave });
+      const corpoAlerta = `Falha ao enviar ${resumo.chave}. Envie manualmente a partir da pasta do ciclo.${link}`;
       alertarAdmin(config, `E-mail não enviado: ${ciclo.area} ${tipo}`, corpoAlerta);
     }
   });
@@ -215,10 +270,6 @@ const processarEmails = () => {
   pendentes.forEach(({ c, tipo }) => {
     const { faltam } = gerarPdfsDoCiclo(config, c, Date.now() + (2 * 60 * 1000));
     if (faltam > 0) return;
-    comLockDoScript(`email.${c.chave}.${tipo}`, () => {
-      const atuais = lerEmails(config);
-      if ([...atuais.keys()].some((k) => k.startsWith(`${c.chave}|${tipo}|`))) return;
-      enviarEmailDoCiclo(config, c, tipo, atuais);
-    });
+    enviarEmailDoCiclo(config, c, tipo);
   });
 };

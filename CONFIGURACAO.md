@@ -73,7 +73,7 @@ A função pode ser rodada de novo a qualquer momento: ela só cria o que falta 
 - acha ou cria a pasta **`Sistema de notas fiscais`** ao lado e grava o ID em `drive.raiz_id`;
 - cria na `Portal NF · Estado` as abas `Ciclos`, `Valores`, `NFs`, `Travamentos`, `Fila` e `Emails`;
 - inclui em `Templates_Email` os tipos `no_prazo` e `atrasados` (edite o texto à vontade; placeholders `{area} {mes} {inicio} {fim} {pendentes} {prazo_nf}`);
-- instala os gatilhos: os dois que limpam o cache quando a configuração ou o cadastro mudam e os de tempo (`gatilhoMinuto`: fila de WhatsApp, PDFs individuais e retomada de OK; `gatilhoCincoMinutos`: e-mails; `gatilhoDezMinutos`: rodadas de WhatsApp);
+- instala os gatilhos: os dois que limpam o cache quando a configuração ou o cadastro mudam e os de tempo (`gatilhoMinuto`: PDFs individuais e retomada de OK; `gatilhoFila`: fila de WhatsApp, num gatilho só dela; `gatilhoCincoMinutos`: e-mails; `gatilhoDezMinutos`: rodadas de WhatsApp);
 - valida tudo. O registro de execução termina com **`✅ Configuração válida`** ou com **`❌ Configuração inválida: {motivo}`**.
 
 Confira em `Parametros`:
@@ -89,7 +89,7 @@ Depois de abrir de novo a planilha de configuração aparece o menu **Portal NF*
 
 Selecione **`testarTudo`** e clique em **Executar**.
 
-- Deu certo: o registro de execução termina com **`✅ 76/76 testes passaram`**.
+- Deu certo: o registro de execução termina com **`✅ 77/77 testes passaram`**.
 - Deu errado: cada falha aparece com **`❌`**, o caso e o valor esperado × obtido. Me envie essas linhas.
 
 O teste de bloqueio cria uma planilha temporária ("Portal NF · teste (apagar)") e a manda para a lixeira no fim. Os outros não tocam nas planilhas reais.
@@ -120,9 +120,9 @@ Roteiro sugerido (o relatório de Psicologia anexado é do ciclo de Dezembro, 21
 
 1. `teste.ativo = sim` (e `teste.deslocamento_dias = 2` se for antes de 21/12). *Portal NF → Recarregar configuração*.
 2. `/gestao/` → login da Gabriela → Psicologia → escolher `relatorio_horas_atual.xlsx` → conferir (35 profissionais, R$ 63.380,00, avisos de Elaine, Ana Carolina, Marina Aguillar e Débora Ferreira) → **Publicar (OK)** → **Confirmar publicação**.
-3. Em até 2 minutos a fila começa: 2 agendamentos por minuto no AgendaZap (aba `Fila` da planilha Estado mostra `ENVIADO`, com o ID do AgendaZap). São 6 pessoas, todas da Gestão.
+3. Em até 2 minutos a fila começa: 2 agendamentos por minuto no AgendaZap (aba `Fila` da planilha Estado mostra `ENVIADO`, com o ID do AgendaZap). São 6 pessoas, todas da Gestão. Item em `ERRO` mostra o motivo na coluna L e o telefone e o nome usados na tentativa nas colunas R e S.
 4. `/` → login da Gabriela → Profissional → o painel mostra R$ 2.635,00 → enviar a NF dela. Aceita: aparece "NF recebida" e o arquivo vai para `Sistema de notas fiscais/Psicologia/[TESTE] Dezembro: 21-11-26 a 20-12-26/Notas fiscais`. Com erro: quarentena e trava (a tela mostra o que está errado); a NF cancelada destrava.
-5. Depois do prazo da NF (+1 min), o e-mail "no prazo" chega para `email.alerta`, com a planilha base, os PDFs individuais e as NFs aceitas.
+5. Depois do prazo da NF (+1 min), o e-mail "no prazo" chega para `email.alerta`, com a planilha base, os PDFs individuais num único ZIP e as NFs aceitas (uma a uma).
 6. Para encerrar o teste: `teste.ativo = nao` e `teste.deslocamento_dias = 0`. Os registros `TESTE-…` podem ficar (são ignorados) ou ser apagados à mão.
 
 **Para atualizar o código depois:** cole os arquivos novos, rode `instalarPortal` e `testarTudo` e publique uma **Nova versão** da implantação existente. "Nova implantação" cria outra URL.

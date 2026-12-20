@@ -45,6 +45,7 @@ const CABECALHOS_ESTADO = Object.freeze({
   [ABAS_ESTADO.FILA]: Object.freeze([
     'Chave', 'Ciclo', 'Área', 'CPF', 'Destino', 'Tipo', 'Rodada', 'Prioridade', 'Válido até', 'Situação',
     'Tentativas', 'Último erro', 'data_hora', 'ID AgendaZap', 'Hash AgendaZap', 'Próxima tentativa', 'Criado em',
+    'Telefone (tentativa)', 'Nome (tentativa)',
   ]),
   [ABAS_ESTADO.EMAILS]: Object.freeze([
     'Chave', 'Ciclo', 'Área', 'Tipo', 'Parte', 'Situação', 'Tentativas', 'Enviado em', 'Anexos', 'Bytes',

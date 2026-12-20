@@ -6,7 +6,8 @@
  * tentativas esgotadas). `ENVIANDO` parado há mais de 10 min volta a `PENDENTE`: a mesma
  * `Idempotency-Key` impede duplicar no AgendaZap (cache de 24 h lá).
  * Chave de idempotência: `{ciclo}|{CPF}|{D/E}|{tipo}|{rodada}` (o ciclo já traz a área).
- * O telefone não fica na fila: o enviador lê o cadastro na hora.
+ * O telefone não fica na fila: o enviador lê o cadastro na hora. Só quando o item termina em
+ * `ERRO` depois de tentar, o telefone e o nome usados vão para as colunas R e S (achar a falha).
  */
 
 /**
@@ -38,6 +39,7 @@ const FILA = Object.freeze({
   ESPERAS_MIN: Object.freeze([1, 2, 4]),
   ENVIANDO_PARADO_MS: 10 * 60 * 1000,
   INTERVALO_MS: 30 * 1000,
+  ESPERA_MAX_MS: 30 * 1000,
   CACHE_VAZIA: 'fila:vazia',
   PROP_ULTIMO_ENVIO: 'FILA_ULTIMO_ENVIO',
 });
@@ -61,6 +63,8 @@ const FILA = Object.freeze({
  * @property {string} azHash
  * @property {number} proximaTentativa
  * @property {number} criadoEm
+ * @property {string} telefoneTentativa Telefone enviado ao AgendaZap na tentativa que terminou em ERRO (coluna R).
+ * @property {string} nomeTentativa      Nome enviado nessa tentativa (coluna S).
  * @property {number} linha
  */
 
@@ -88,6 +92,8 @@ const itemFilaDaLinha = (l) => {
     azHash: String(v[14] ?? ''),
     proximaTentativa: Number(v[15]) || 0,
     criadoEm: instanteDaCelulaEstado(v[16]) || 0,
+    telefoneTentativa: String(v[17] ?? '').replace(/\D/g, ''),
+    nomeTentativa: String(v[18] ?? ''),
     linha: l.linha,
   };
 };
@@ -99,7 +105,7 @@ const itemFilaDaLinha = (l) => {
 const linhaDoItemFila = (i) => [
   i.chave, i.ciclo, i.area, celulaTextoDigitos(i.cpf), i.destino, i.tipo, i.rodada, i.prioridade, celulaData(i.validoAte),
   i.situacao, i.tentativas, celulaSegura(i.ultimoErro.slice(0, 300)), i.dataHora, i.azId, i.azHash, i.proximaTentativa,
-  celulaData(i.criadoEm),
+  celulaData(i.criadoEm), celulaTextoDigitos(i.telefoneTentativa), celulaSegura(i.nomeTentativa),
 ];
 
 /**
@@ -163,6 +169,8 @@ const incluirRodada = (config, rodada, instante) => {
       azHash: '',
       proximaTentativa: 0,
       criadoEm: instante,
+      telefoneTentativa: '',
+      nomeTentativa: '',
       linha: 0,
     }))
     .filter((i) => !chaves.has(i.chave));
