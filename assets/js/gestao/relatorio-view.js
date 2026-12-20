@@ -69,6 +69,7 @@ const criarRelatorioView = () => {
   const saida = byId('conferencia');
   const extras = byId('okExtras');
   const btnOk = /** @type {HTMLButtonElement} */ (byId('btnOk'));
+  const zona = byId('zonaRelatorio');
   /** @type {(arquivos: File[]) => Promise<void>} */
   let aoEscolher = async () => {};
   /** @type {(e: {justificativa?: string, novoPrazoNf?: string}) => Promise<void>} */
@@ -79,6 +80,41 @@ const criarRelatorioView = () => {
     input.value = '';
     if (arquivos.length > 0) aoEscolher(arquivos);
   });
+
+  /**
+   * O arquivo tem uma das extensões do `accept` atual do input (definido pelo modelo da área)?
+   * @param {File} arquivo
+   * @returns {boolean}
+   */
+  const extensaoAceita = (arquivo) => input.accept.split(',')
+    .map((ext) => ext.trim().toLowerCase())
+    .some((ext) => ext !== '' && arquivo.name.toLowerCase().endsWith(ext));
+
+  // Arrastar-e-soltar: mesmas regras do clique (accept do modelo; ignorado enquanto ocupado).
+  ['dragenter', 'dragover'].forEach((tipo) => zona.addEventListener(tipo, (e) => {
+    e.preventDefault();
+    if (!input.disabled) zona.classList.add('is-dragging');
+  }));
+  zona.addEventListener('dragleave', (e) => {
+    // dragleave também dispara ao passar sobre os <span> internos: só sai de fato se deixou a área.
+    if (!zona.contains(/** @type {Node|null} */ (e.relatedTarget))) zona.classList.remove('is-dragging');
+  });
+  zona.addEventListener('drop', (e) => {
+    e.preventDefault();
+    zona.classList.remove('is-dragging');
+    if (input.disabled) return;
+    const arquivos = [...(e.dataTransfer?.files ?? [])];
+    if (arquivos.length === 0) return;
+    if (!arquivos.every(extensaoAceita)) {
+      statusEl.textContent = `Arquivo não aceito para este modelo. Use ${input.accept}.`;
+      return;
+    }
+    aoEscolher(arquivos);
+  });
+  // Arquivo solto fora da área: sem isto o navegador abre o arquivo e sai da página.
+  ['dragover', 'drop'].forEach((tipo) => window.addEventListener(tipo, (e) => {
+    if (e.dataTransfer?.types.includes('Files')) e.preventDefault();
+  }));
   btnOk.addEventListener('click', () => {
     if (btnOk.getAttribute('data-confirmar') !== 'sim') {
       btnOk.setAttribute('data-confirmar', 'sim');

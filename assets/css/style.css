@@ -879,6 +879,15 @@ body::before {
 
 .container-stack .section-title { margin-bottom: 0.9rem; }
 
+/* Portal e gestão usam .container-wide (tabelas de conferência e do painel);
+   os formulários curtos continuam com a largura de referência (520px), centralizados. */
+#telaLogin,
+#telaQuem {
+  width: 100%;
+  max-width: 520px;
+  margin-inline: auto;
+}
+
 /* ───────────── Portal NF: painel, valores, conferência (incrementos 2–8) ───────────── */
 .faixa-teste {
   margin: 0 0 12px;
