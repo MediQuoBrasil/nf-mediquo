@@ -18,12 +18,12 @@ No editor, crie um arquivo de script para cada `.gs` da pasta `apps-script/` (bo
 | `00_Config` | Configuração (aba `Parametros` e demais), validação e cache | inc. 1 |
 | `01_Cache` | Cache (CacheService) e limite por sessão | inc. 0 (alterado no 9) |
 | `02_Lock` | Exclusão mútua (LockService) | inc. 0 |
-| `03_Http` | Entrada do Web App (`doPost`, `doGet`) e ações | inc. 0 (alterado no 9) |
-| `04_Erros` | Erros e mensagens seguras | inc. 0 (alterado no 9) |
+| `03_Http` | Entrada do Web App (`doPost`, `doGet`) e ações | inc. 0 (alterado no 9 e no 11) |
+| `04_Erros` | Erros e mensagens seguras | inc. 0 (alterado no 9 e no 11) |
 | `05_Texto` | Normalização de texto | inc. 1 (alterado no 9) |
 | `06_Cripto` | SHA-256, PBKDF2 e AES-GCM em JS puro (pacote do navegador) | inc. 2 |
 | `07_ModoTeste` | Modo teste (`teste.ativo`, `teste.deslocamento_dias`) | inc. 2 |
-| `08_Estado` | Acesso às abas da planilha "Portal NF · Estado" | inc. 2 |
+| `08_Estado` | Acesso às abas da planilha "Portal NF · Estado" | inc. 2 (alterado no 11) |
 | `10_Cadastro` | Leitura e índice do cadastro | inc. 1 |
 | `11_Auth` | Login, "Quem está acessando?", desbloqueio | inc. 1 |
 | `12_Bloqueio` | Bloqueio após 3 falhas | inc. 1 |
@@ -31,25 +31,27 @@ No editor, crie um arquivo de script para cada `.gs` da pasta `apps-script/` (bo
 | `14_Pacote` | Pacote cifrado do navegador (login e painel imediatos) | inc. 2 |
 | `15_Painel` | Painel do profissional | inc. 3 |
 | `20_Cronograma` | Cronograma do ciclo | inc. 0 |
-| `21_Ciclos` | Ciclo por área, publicação e estado | inc. 2 (alterado no 9) |
+| `21_Ciclos` | Ciclo por área, publicação e estado | inc. 2 (alterado no 9 e no 11) |
 | `22_Valores` | Valores publicados | inc. 2 |
-| `23_Conferencia` | Conferência do relatório (estrutura, somas, vínculo, avisos) | inc. 2 (alterado no 10) |
-| `24_Publicacao` | `gestao.conferir` e `gestao.ok` | inc. 2 (alterado no 9 e no 10) |
+| `23_Conferencia` | Conferência do relatório (estrutura, somas, vínculo, avisos) | inc. 2 (alterado no 10 e no 11) |
+| `24_Publicacao` | `gestao.conferir` e `gestao.ok` | inc. 2 (alterado no 9, no 10 e no 11) |
+| `25_Publicado` | Relação publicada (`gestao.publicado`) e liberação de novo envio pelo Admin (`gestao.liberarReenvio`) | inc. 11 |
 | `30_Nfs` | Envio da NF | inc. 4 (alterado no 9) |
 | `31_Travamento` | Quarentena e trava | inc. 5 |
 | `32_Nomenclatura` | Nome do arquivo da NF | inc. 4 |
+| `33_RazaoCadastro` | Razão social das NFs aceitas na coluna B do cadastro | inc. 11 |
 | `40_Drive` | Pastas e arquivos no Drive | inc. 2 |
 | `41_PdfIndividual` | PDF individual de cada profissional | inc. 6 (alterado no 10) |
-| `50_Fila` | Fila de WhatsApp | inc. 7 (alterado no 9) |
-| `51_AgendaZap` | Cliente do AgendaZap | inc. 7 |
-| `52_Rodadas` | Rodadas e enviador da fila | inc. 7 (alterado no 9) |
+| `50_Fila` | Fila de WhatsApp | inc. 7 (alterado no 9 e no 11) |
+| `51_AgendaZap` | Cliente do AgendaZap | inc. 7 (alterado no 11) |
+| `52_Rodadas` | Rodadas e enviador da fila | inc. 7 (alterado no 9 e no 11) |
 | `60_Email` | E-mails ao financeiro e alertas | inc. 8 |
 | `70_LogNegocio` | Logs na planilha "Portal NF · Logs" | inc. 1 (alterado no 9) |
 | `71_LogTecnico` | Log técnico | inc. 0 |
-| `80_Gatilhos` | Gatilhos `onChange` e de tempo (1, 5 e 10 min) | inc. 1 (alterado no 2) |
+| `80_Gatilhos` | Gatilhos `onChange` e de tempo (1, 5 e 10 min) | inc. 1 (alterado no 2 e no 11) |
 | `81_Menu` | Menu "Portal NF" na planilha | inc. 1 |
-| `82_Instalacao` | `instalarPortal` | inc. 1 (alterado no 10) |
-| `90_Testes` | Testes (`testarTudo`) | inc. 0 (alterado no 10) |
+| `82_Instalacao` | `instalarPortal` | inc. 1 (alterado no 10 e no 11) |
+| `90_Testes` | Testes (`testarTudo`) | inc. 0 (alterado no 10 e no 11) |
 
 Apague o `Código.gs` inicial e substitua o conteúdo do `appsscript.json` pelo do repositório (fuso `America/Sao_Paulo`, V8).
 
@@ -59,7 +61,7 @@ Propriedades do script (**Configurações do projeto → Propriedades do script*
 |---|---|
 | `AGENDAZAP_TOKEN` | Token da API do AgendaZap (o mesmo do `api-agendazap-v3.md`). Nunca na planilha nem no GitHub. |
 
-As propriedades `PACOTE_*` e `FILA_ULTIMO_ENVIO` são criadas pelo próprio sistema: não mexa.
+As propriedades `PACOTE_*`, `FILA_ULTIMO_ENVIO` e `RAZAO_ULTIMA_LINHA_NF` são criadas pelo próprio sistema: não mexa.
 
 ## 3. Instalar a estrutura
 
@@ -71,7 +73,7 @@ A função pode ser rodada de novo a qualquer momento: ela só cria o que falta 
 - preenche `Parametros` com os valores da especificação, incluindo `modelo_relatorio.{Área}` e `ajuste_manual.{Área}` para cada aba do cadastro (Clínica geral = `pega_plantao` / `sim`; demais = `v1_atual` / `nao`);
 - cria **`Portal NF · Estado`** (aba `Bloqueios`) e **`Portal NF · Logs`** (`Log_{Área}`, `Log_Gestão`, `Log_Falhas_Sistema`) na mesma pasta da configuração e grava os IDs em `Parametros`;
 - acha ou cria a pasta **`Sistema de notas fiscais`** ao lado e grava o ID em `drive.raiz_id`;
-- cria na `Portal NF · Estado` as abas `Ciclos`, `Valores`, `NFs`, `Travamentos`, `Fila` e `Emails`;
+- cria na `Portal NF · Estado` as abas `Ciclos`, `Valores`, `NFs`, `Travamentos`, `Fila` e `Emails`; numa instalação existente, completa os títulos de colunas novas (ex.: `Reenvio liberado (JSON)` na `Ciclos`);
 - inclui em `Templates_Email` os tipos `no_prazo` e `atrasados` (edite o texto à vontade; placeholders `{area} {mes} {inicio} {fim} {pendentes} {prazo_nf}`);
 - instala os gatilhos: os dois que limpam o cache quando a configuração ou o cadastro mudam e os de tempo (`gatilhoMinuto`: PDFs individuais e retomada de OK; `gatilhoFila`: fila de WhatsApp, num gatilho só dela; `gatilhoCincoMinutos`: e-mails; `gatilhoDezMinutos`: rodadas de WhatsApp);
 - valida tudo. O registro de execução termina com **`✅ Configuração válida`** ou com **`❌ Configuração inválida: {motivo}`**.
@@ -89,7 +91,7 @@ Depois de abrir de novo a planilha de configuração aparece o menu **Portal NF*
 
 Selecione **`testarTudo`** e clique em **Executar**.
 
-- Deu certo: o registro de execução termina com **`✅ 77/77 testes passaram`**.
+- Deu certo: o registro de execução termina com **`✅ 84/84 testes passaram`**.
 - Deu errado: cada falha aparece com **`❌`**, o caso e o valor esperado × obtido. Me envie essas linhas.
 
 O teste de bloqueio cria uma planilha temporária ("Portal NF · teste (apagar)") e a manda para a lixeira no fim. Os outros não tocam nas planilhas reais.
@@ -153,6 +155,10 @@ Trocar o modelo de uma área é trocar uma célula em `Parametros` e usar *Porta
 
 - **Prazo da NF:** vale o instante em que o servidor recebe o arquivo. 18:00:00 e 18:00:59 contam no prazo; 18:01:00 já é atraso. Envio que chega depois das 23:50:59 do último dia é recusado sem travar ("O envio de NF não está aberto agora.").
 - **Profissional e contabilidade ao mesmo tempo:** o primeiro que chega é registrado; o segundo recebe "Já existe NF recebida neste ciclo." e nada é travado.
+- **Novo envio do relatório depois do OK:** na mesma vigência, a área de envio some e o servidor recusa a conferência e o OK ("…só com liberação de um Admin"). O Admin libera em **Relação publicada → Liberar novo envio** (dois cliques; até o prazo da NF). O próximo OK pede a justificativa, publica a versão seguinte e consome a liberação: um segundo reenvio precisa de nova liberação. Log_Gestão: `Liberação de reenvio` e `OK · Sucesso - reenvio vN (liberado por …)`.
+- **Relação publicada:** depois do OK, a gestão vê o que está valendo: geral (nome no relatório e no cadastro, total, ajustes, valor final) e individual (o mesmo bloco que o profissional vê, com o detalhe). Só entram os vinculados ao cadastro. Na conferência (antes do OK) continua só o geral.
+- **WhatsApp com 10 dígitos:** a conferência avisa "(fixo)" só no número do profissional (coluna D). O da contabilidade (coluna E) com 10 dígitos é aceito sem aviso; número com outra quantidade de dígitos continua com aviso "inválido" nas duas colunas.
+- **Razão social no cadastro:** a cada 5 minutos, as NFs **aceitas em produção** (não as do modo teste nem as de quarentena) preenchem a coluna B da aba da área no `dados_profissionais` com a razão social do prestador lida da NF. Só célula vazia é preenchida (o que alguém digitou fica); com várias NFs, vale a mais recente. Para corrigir uma razão, edite a célula: o sistema não a sobrescreve.
 - **Gestão reenviou a planilha** enquanto o profissional estava com a tela aberta: a NF conferida contra o valor antigo é recusada sem travar ("O valor do ciclo foi atualizado…"), o painel é relido e mostra o valor novo. Quem saiu do relatório vê "Sem valor a receber". Quem entrou ou mudou de valor recebe o WhatsApp "NF Disponível" da versão nova.
 - **PDF escaneado (lido por imagem)** com erro ou valor ilegível: recusado sem quarentena e sem trava, pedindo o PDF original. Só o PDF digital com erro vai para a quarentena.
 - **Gatilho atrasado:** ao voltar, só a rodada mais recente já vencida é criada (no dia do prazo, só o último "NF Crítico"); nada sai depois do prazo da NF; nada é enviado duas vezes.

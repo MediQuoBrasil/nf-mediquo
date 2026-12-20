@@ -932,3 +932,15 @@ body::before {
 .ajustes-lista { margin-top: 12px; }
 .ajuste-item { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
 @media (max-width: 640px) { .ajustes-form { grid-template-columns: 1fr; } }
+
+/* Gestão: o Admin vê todas as áreas. Largura para a barra de áreas caber numa linha;
+   em tela estreita os botões quebram linha em vez de rolar. */
+.container-gestao { max-width: 1040px; }
+#areasGestao { flex-wrap: wrap; overflow-x: visible; }
+#areasGestao .tab-btn { flex: 1 1 auto; }
+
+/* Relação publicada (gestão, pós-OK) */
+.publicado-acoes { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin: 8px 0 12px; }
+.publicado-acoes .session-sub { margin: 0; }
+.publicado-titulo-individual { margin-top: 18px; }
+.publicado-individual { border-bottom: 1px solid var(--color-border); padding: 6px 0; }

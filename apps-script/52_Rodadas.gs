@@ -265,7 +265,7 @@ const enviarItemFila = (config, indice, item, memoria, agora) => {
     const dataHora = proximoHorario(config, atendente, agora, memoria, recusados);
     if (dataHora === null) break;
     ultimo = criarAgendamentoAz(config, {
-      chave: item.chave, atendente, dataHora, nome: contato.nome, telefone: `55${numero}`, cpf: item.cpf,
+      chave: chaveIdempotenciaDoItem(item), atendente, dataHora, nome: contato.nome, telefone: `55${numero}`, cpf: item.cpf,
     });
     if (ultimo.resultado === RESULTADOS_AZ.SUCESSO) {
       return {

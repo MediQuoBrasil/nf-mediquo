@@ -32,6 +32,8 @@ const PUBLICACAO = Object.freeze({
  * @property {string} pastaId
  * @property {string[]} etapas      Etapas concluídas da publicação em curso.
  * @property {string} relatorioId   Arquivo JSON do relatório normalizado (para retomar).
+ * @property {{por: string, em: number}|null} [reenvioLiberado]
+ *   Liberação de um Admin para um novo envio no ciclo já publicado; consumida pelo reenvio.
  * @property {number} linha         0 = ainda não gravado.
  */
 
@@ -73,6 +75,7 @@ const registroCicloDaLinha = (l) => {
     pastaId: String(v[12] ?? ''),
     etapas: jsonDaCelula(v[13], []),
     relatorioId: String(v[14] ?? ''),
+    reenvioLiberado: jsonDaCelula(v[15], null),
     linha: l.linha,
   };
 };
@@ -86,6 +89,7 @@ const linhaDoRegistroCiclo = (r) => [
   `${formatarDataCivil(r.marcos.vigenciaInicio)} a ${formatarDataCivil(r.marcos.vigenciaFim)}`,
   r.modelo, JSON.stringify(r.marcos), r.publicacao, r.versao, celulaData(r.okEm), celulaSegura(r.okPor),
   r.hash, r.arquivoBaseId, r.pastaId, JSON.stringify(r.etapas), r.relatorioId,
+  r.reenvioLiberado ? JSON.stringify(r.reenvioLiberado) : '',
 ];
 
 /**
@@ -167,6 +171,7 @@ const cicloDaArea = (config, area, instanteCiclo, ciclos) => {
  * @property {boolean} publicado
  * @property {number|null} okEm
  * @property {number} versao
+ * @property {boolean} reenvioLiberado Um Admin liberou um novo envio do relatório publicado.
  */
 
 /**
@@ -186,4 +191,5 @@ const cicloPublico = (c) => ({
   publicado: c.publicado,
   okEm: c.publicado ? c.registro.okEm : null,
   versao: c.registro ? c.registro.versao : 0,
+  reenvioLiberado: Boolean(c.publicado && c.registro.reenvioLiberado),
 });

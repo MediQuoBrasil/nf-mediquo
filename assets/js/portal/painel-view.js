@@ -111,11 +111,11 @@ const tabelaDetalhe = (detalhe) => {
 };
 
 /**
- * Bloco de valores (como a aba individual).
+ * Bloco de valores (como a aba individual). Também usado na relação publicada da gestão.
  * @param {NonNullable<AreaDoPainel['valores']>} v
  * @returns {HTMLElement}
  */
-const blocoValores = (v) => {
+export const blocoValores = (v) => {
   const ajustes = v.ajustes.map((a) => createEl('li', {
     text: `${a.sinal > 0 ? 'Adição' : 'Subtração'}: ${formatMoney(a.valorCentavos)}`
       + `${a.justificativa ? ` · ${a.justificativa}` : ''}`,

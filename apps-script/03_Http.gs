@@ -117,6 +117,8 @@ const obterAcoes = () => Object.freeze({
   'gestao.conferir': { executar: acaoConferirRelatorio, sessao: REQUISITOS_SESSAO.GESTAO },
   'gestao.ok': { executar: acaoPublicarRelatorio, sessao: REQUISITOS_SESSAO.GESTAO },
   'gestao.registrarUpload': { executar: acaoRegistrarUploadPlanilha, sessao: REQUISITOS_SESSAO.GESTAO, limitada: true },
+  'gestao.publicado': { executar: acaoRelacaoPublicada, sessao: REQUISITOS_SESSAO.GESTAO },
+  'gestao.liberarReenvio': { executar: acaoLiberarReenvio, sessao: REQUISITOS_SESSAO.ADMIN },
 });
 
 /**

@@ -1,5 +1,6 @@
 /**
- * @file Página da gestão (`/gestao/`): login → área → relatório (conferência e OK) · Admin: desbloqueio.
+ * @file Página da gestão (`/gestao/`): login → área → relatório (conferência e OK) → relação publicada
+ * (geral e individual) · Admin: liberação de novo envio e desbloqueio.
  *
  * Login imediato pelo pacote cifrado da gestão (IndexedDB); o login no servidor roda em
  * segundo plano e é a autoridade (sessão, bloqueio, log). A conferência e o OK são do servidor.
@@ -14,6 +15,7 @@ import { iniciarPagina, criarAlerta, mensagemDeFalha } from '../portal/pagina.js
 import criarAreaPicker from './area-picker.js';
 import criarDesbloqueioView from './desbloqueio-view.js';
 import criarRelatorioView from './relatorio-view.js';
+import criarPublicadoView from './publicado-view.js';
 import lerRelatorio from '../relatorio/relatorio-tipos.js';
 import { aceitaAjusteManual, aplicarAjustes } from '../relatorio/ajustes.js';
 import { ErroPlanilha } from '../relatorio/xlsx-reader.js';
@@ -67,6 +69,7 @@ const iniciar = () => {
   const areas = criarAreaPicker();
   const desbloqueio = criarDesbloqueioView();
   const relatorio = criarRelatorioView();
+  const publicado = criarPublicadoView();
   const telaGestao = byId('telaGestao');
 
   /** @type {Promise<string>|null} */
@@ -87,6 +90,7 @@ const iniciar = () => {
     telaGestao.hidden = true;
     desbloqueio.esconder();
     relatorio.fechar();
+    publicado.esconder();
     login.mostrar(true);
     if (mensagem) alerta.mostrar(mensagem);
   };
@@ -128,8 +132,33 @@ const iniciar = () => {
     else desbloqueio.esconder();
   };
 
+  /**
+   * Ciclo e relação publicada da área, do servidor (autoridade sobre o pacote). Não apaga uma
+   * conferência em curso: só reabre o relatório se nada foi escolhido enquanto carregava.
+   * @param {string} area
+   * @returns {Promise<void>}
+   */
+  const carregarPublicado = async (area) => {
+    try {
+      const t = await sessao();
+      if (!t) return; // login recusado: quem trata é o login
+      const resposta = await chamarApi('gestao.publicado', { area }, { sessao: t, idempotente: true });
+      if (areas.areaAtual() !== area) return;
+      if (!resposta.ok) {
+        tratarRecusa(resposta);
+        return;
+      }
+      const d = /** @type {{ciclo: Record<string, any>, publicacao: any}} */ (resposta.dados);
+      if (conferido === null) relatorio.abrir(area, d.ciclo, areasConfig[area]?.modeloRelatorio ?? '');
+      publicado.mostrar(d.publicacao, d.ciclo, Boolean(gestor?.admin));
+    } catch (erro) {
+      alerta.mostrar(mensagemDeFalha(erro));
+    }
+  };
+
   areas.aoMudar((area) => {
     conferido = null;
+    publicado.esconder();
     if (!area) {
       relatorio.fechar();
       return;
@@ -137,6 +166,24 @@ const iniciar = () => {
     const pacote = pacotes.atual();
     if (pacote?.areasConfig) areasConfig = pacote.areasConfig;
     relatorio.abrir(area, pacote?.ciclos?.[area], areasConfig[area]?.modeloRelatorio ?? '');
+    carregarPublicado(area);
+  });
+
+  publicado.aoLiberar(async () => {
+    const area = areas.areaAtual();
+    alerta.limpar();
+    try {
+      const resposta = await chamarApi('gestao.liberarReenvio', { area }, { sessao: await sessao() });
+      if (!resposta.ok) {
+        tratarRecusa(resposta);
+      } else {
+        showToast('Novo envio liberado para esta área.', 'success');
+      }
+    } catch (erro) {
+      alerta.mostrar(mensagemDeFalha(erro));
+    }
+    conferido = null;
+    await carregarPublicado(area);
   });
 
   login.aoEnviar(async (credencial) => {
@@ -283,7 +330,9 @@ const iniciar = () => {
       }
       const d = /** @type {any} */ (resposta.dados);
       showToast(d.jaPublicado ? 'Este relatório já estava publicado.' : `Publicado (versão ${d.versao}).`, 'success');
+      conferido = null;
       relatorio.abrir(areas.areaAtual(), { ...d.ciclo, estado: 'ABERTO' }, areasConfig[areas.areaAtual()]?.modeloRelatorio ?? '');
+      carregarPublicado(areas.areaAtual());
     } catch (erro) {
       relatorio.status('');
       alerta.mostrar(mensagemDeFalha(erro));

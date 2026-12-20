@@ -3,6 +3,7 @@
  *
  * O arquivo é lido no navegador (adaptador do modelo da área); a conferência e a publicação
  * são do servidor. O OK pede dois cliques ("Publicar" → "Confirmar publicação").
+ * Ciclo já publicado sem liberação de um Admin: a área de envio some (o servidor também recusa).
  * Todo texto vindo do arquivo ou do servidor entra por textContent.
  */
 
@@ -134,6 +135,7 @@ const criarRelatorioView = () => {
 
   return Object.freeze({
     abrir: (area, ciclo, modelo) => {
+      const travado = Boolean(ciclo?.publicado && !ciclo.reenvioLiberado);
       const partes = ciclo
         ? [`${area} · ciclo ${ciclo.mes} · vigência ${ciclo.vigencia}`,
           `Situação: ${ciclo.publicado
@@ -141,11 +143,14 @@ const criarRelatorioView = () => {
             : ESTADOS[ciclo.estado] ?? ciclo.estado}`,
           `Prazo do relatório: ${formatarInstante(ciclo.prazoRelatorio)} · prazo da NF: ${formatarInstante(ciclo.prazoNf)}`]
         : [area];
+      if (travado) partes.push('Relatório publicado. Um novo envio nesta vigência só com liberação de um Admin.');
+      else if (ciclo?.publicado) partes.push('Novo envio liberado por um Admin: o OK pede a justificativa do reenvio.');
       resumo.replaceChildren(...partes.map((t) => createEl('p', { className: 'session-sub', text: t })));
       const regra = ARQUIVOS_POR_MODELO[modelo];
       byId('relatorioModelo').textContent = regra ? regra.dica : 'Modelo de relatório não configurado para a área.';
       input.accept = regra ? regra.aceita : '.xlsx';
       input.multiple = Boolean(regra?.multiplos);
+      zona.hidden = travado;
       saida.replaceChildren();
       extras.replaceChildren();
       statusEl.textContent = '';

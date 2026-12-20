@@ -36,7 +36,7 @@ apps-script/90_Testes.gs     Testes: rodar testarTudo() no editor do Apps Script
 assets/js/config/portal.js   Configuração pública (URL /exec do Web App). Sem segredos.
 assets/js/portal/            Profissional: login, "Quem está acessando?", painel, envio da NF. Entrada: app-profissional.js.
 assets/js/portal/pacote/     Pacote cifrado no IndexedDB (login e painel sem esperar o servidor).
-assets/js/gestao/            Gestão: área, relatório (conferência e OK), desbloqueio. Entrada: app-gestao.js.
+assets/js/gestao/            Gestão: área, relatório (conferência e OK), relação publicada, desbloqueio. Entrada: app-gestao.js.
 assets/js/relatorio/         Leitores de .xlsx e .csv sem biblioteca, adaptadores (v1, Pega Plantão, v2, v3) e ajustes manuais.
 assets/js/validation/        5 frentes da NF (as 4 do verificador + valor), metadados, NFS-e e cancelada.
 index.html · gestao/index.html  Páginas do profissional e da gestão.

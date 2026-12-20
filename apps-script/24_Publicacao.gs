@@ -3,6 +3,8 @@
  *
  * `gestao.conferir` {area, relatorio}: confere e devolve a tela de conferência (sem gravar estado).
  * `gestao.ok` {area, relatorio, hash, arquivo, anexos?, justificativa?, novoPrazoNf?}: publica.
+ * Depois do primeiro OK, conferir e publicar de novo na mesma vigência só com liberação de um Admin
+ * (`gestao.liberarReenvio`, 25_Publicado.gs); o reenvio consome a liberação.
  * `gestao.registrarUpload` {area, status}: registra no Log_Gestão uma planilha recusada no navegador.
  *
  * OK idempotente pelo estado do ciclo, sob lock: mesmo hash já publicado → "já publicado";
@@ -61,6 +63,18 @@ const acaoRegistrarUploadPlanilha = (dados, contexto) => {
 };
 
 /**
+ * Ciclo já publicado: novo envio só com liberação de um Admin (pura).
+ * @param {CicloDaArea} ciclo
+ * @returns {void}
+ * @throws {ErroPortal} REENVIO_NAO_LIBERADO.
+ */
+const exigirReenvioLiberado = (ciclo) => {
+  if (ciclo.publicado && !ciclo.registro.reenvioLiberado) {
+    throw new ErroPortal(CODIGOS_ERRO.REENVIO_NAO_LIBERADO, 'ciclo publicado sem liberação de reenvio');
+  }
+};
+
+/**
  * `gestao.conferir`.
  * @param {Record<string, unknown>} dados
  * @param {ContextoAcao & ContextoAutenticado} contexto
@@ -75,6 +89,7 @@ const acaoConferirRelatorio = (dados, contexto) => {
   try {
     const relatorio = normalizarRelatorioRecebido(dados.relatorio, area, config);
     const ciclo = cicloDaArea(config, area, instanteDoCiclo(config, contexto.instante), lerCiclos(config));
+    exigirReenvioLiberado(ciclo);
     const resultado = conferirRelatorio(relatorio, indice, config, ciclo);
     log(resultado.bloqueios.length > 0 ? `Conferido com bloqueio - ${resultado.bloqueios.map((b) => b.codigo).join(', ')}` : 'Sucesso');
     return conferenciaParaTela(resultado, indice);
@@ -322,11 +337,18 @@ const acaoPublicarRelatorio = (dados, contexto) => {
       registro = atual;
       status = 'Sucesso - retomado';
     } else if (atual) {
+      exigirReenvioLiberado(ciclo);
       const justificativa = validarReenvio(config, ciclo, conf, dados, instanteCiclo);
       registro = gravarCiclo(config, {
-        ...atual, publicacao: PUBLICACAO.PUBLICANDO, versao: atual.versao + 1, hash: conf.hash, etapas: [], okPor: sessao.nome,
+        ...atual,
+        publicacao: PUBLICACAO.PUBLICANDO,
+        versao: atual.versao + 1,
+        hash: conf.hash,
+        etapas: [],
+        okPor: sessao.nome,
+        reenvioLiberado: null,
       });
-      status = `Sucesso - reenvio v${registro.versao}: ${justificativa}`;
+      status = `Sucesso - reenvio v${registro.versao} (liberado por ${atual.reenvioLiberado.por}): ${justificativa}`;
     } else {
       const marcos = marcosDoPrimeiroOk(config, ciclo, sessao, dados, instanteCiclo);
       if (marcos.prazoNf !== ciclo.marcos.prazoNf) status = `Sucesso - Admin, novo prazo NF ${formatarInstante(marcos.prazoNf)}`;
@@ -346,6 +368,7 @@ const acaoPublicarRelatorio = (dados, contexto) => {
         pastaId: '',
         etapas: [],
         relatorioId: '',
+        reenvioLiberado: null,
         linha: 0,
       });
     }

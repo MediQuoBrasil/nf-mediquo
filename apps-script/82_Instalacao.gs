@@ -182,7 +182,19 @@ const prepararEstado = (estado) => {
     mexeu = true;
   }
   Object.keys(CABECALHOS_ESTADO).forEach((nome) => {
-    if (garantirAbaComCabecalho(estado, nome, [...CABECALHOS_ESTADO[nome]]).criada) mexeu = true;
+    const cabecalho = [...CABECALHOS_ESTADO[nome]];
+    const { aba: abaEstadoAtual, criada } = garantirAbaComCabecalho(estado, nome, cabecalho);
+    if (criada) {
+      mexeu = true;
+      return;
+    }
+    // Aba de versão anterior: completa só os títulos de colunas novas que estão vazios.
+    const atual = abaEstadoAtual.getRange(1, 1, 1, cabecalho.length).getValues()[0];
+    if (atual.some((celula, i) => String(celula ?? '') === '' && cabecalho[i] !== '')) {
+      const completo = atual.map((celula, i) => (String(celula ?? '') === '' ? cabecalho[i] : celula));
+      abaEstadoAtual.getRange(1, 1, 1, cabecalho.length).setValues([completo]).setFontWeight('bold');
+      mexeu = true;
+    }
   });
   return mexeu;
 };

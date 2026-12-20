@@ -122,9 +122,10 @@ function gatilhoDezMinutos() {
 }
 
 /**
- * A cada 5 minutos: e-mails ao financeiro.
+ * A cada 5 minutos: e-mails ao financeiro e razão social das NFs aceitas no cadastro (coluna B).
  * @returns {void}
  */
 function gatilhoCincoMinutos() {
   rodarTarefa('processarEmails', processarEmails);
+  rodarTarefa('preencherRazoesNoCadastro', preencherRazoesNoCadastro);
 }

@@ -15,8 +15,8 @@ Login, bloqueio por 3 tentativas e logs funcionam como na produção.
 
 | # | O que conferir | Como |
 |---|---|---|
-| 1 | Código novo no Apps Script | Os 14 `.gs` alterados colados (tabela do `CONFIGURACAO.md`) |
-| 2 | Estrutura e testes | Rodar `instalarPortal` e depois `testarTudo`. O registro termina com **✅ 77/77 testes passaram** |
+| 1 | Código novo no Apps Script | Os `.gs` novos e alterados colados (tabela do `CONFIGURACAO.md`: os marcados com "inc. 11" ou "alterado no 11"; dois arquivos novos, `25_Publicado` e `33_RazaoCadastro`) |
+| 2 | Estrutura e testes | Rodar `instalarPortal` e depois `testarTudo`. O registro termina com **✅ 84/84 testes passaram** |
 | 3 | Implantação | **Implantar → Gerenciar implantações → ✏️ → Nova versão** (mantém a URL) |
 | 4 | Site atualizado | Abrir https://nf-mediquo.vercel.app/gestao/ com **Ctrl+F5**. Ao escolher a área, o texto da área de upload aparece |
 | 5 | Parâmetros | `teste.ativo = sim` e `teste.deslocamento_dias = 2`. Depois, **Portal NF → Recarregar configuração** |
@@ -61,9 +61,12 @@ Tenha também à mão o CPF e a data de nascimento do Maycon (cadastro, aba Psic
    - **35 profissionais**, total **R$ 63.350,00** (R$ 63.380,00 − R$ 30,00);
    - Maycon com valor final **R$ 3.330,00**;
    - Clara e Ana Clara Vieira vinculadas pelo de-para;
-   - avisos **sem cadastro** de Elaine, Ana Carolina, Marina Aguillar e Débora Ferreira (esta também com **valor zerado**).
+   - avisos **sem cadastro** de Elaine, Ana Carolina, Marina Aguillar e Débora Ferreira (esta também com **valor zerado**);
+   - nenhum aviso "WhatsApp E com 10 dígitos (fixo)" (ex.: Michele Barbosa): o fixo só é avisado no número do profissional (coluna D).
 3. **Publicar (OK)** → **Confirmar publicação**. O toast mostra **Publicado (versão 1)**.
-4. Clique de novo em **Publicar (OK)** e confirme. Deve dizer **Este relatório já estava publicado** (dois cliques = uma publicação).
+4. Logo abaixo aparece **Relação publicada**: versão 1, total, a tabela **Geral** e, em **Individual**, um bloco por profissional (abra o do Maycon: R$ 3.330,00 e os dias da vigência, como no painel dele).
+5. A área de envio do relatório some, com a frase "Um novo envio nesta vigência só com liberação de um Admin". Saia da área e volte (ou recarregue a página): continua assim.
+6. **Liberação (Admin):** entre na gestão com o seu login de Admin → Psicologia → **Relação publicada → Liberar novo envio → Confirmar liberação**. A área de envio volta, com "Novo envio liberado por um Admin". `Log_Gestão`: `Liberação de reenvio · Sucesso - publicado v1`. Não publique nada agora: a liberação fica valendo até o próximo OK (seção 5 usa).
 
 O que conferir:
 
@@ -111,7 +114,7 @@ Saia e entre como **Maycon → Psicologia → Profissional** (ou **Contabilidade
 
 ## 5. Relatórios da agenda e ajustes manuais (só conferência)
 
-O ciclo de Dezembro da Psicologia já foi publicado no v1. Aqui só se confere a leitura do v2/v3 e o componente de ajustes. **Não clique em Publicar** nesta seção: seria um reenvio.
+O ciclo de Dezembro da Psicologia já foi publicado no v1. Aqui só se confere a leitura do v2/v3 e o componente de ajustes. **Não clique em Publicar** nesta seção: seria um reenvio. A conferência só abre com o novo envio liberado pelo Admin (passo 6 da seção 2); sem a liberação, a área de envio não aparece.
 
 1. Em `Parametros`: `modelo_relatorio.Psicologia = v3_so_geral` e `ajuste_manual.Psicologia = sim`. **Portal NF → Recarregar configuração**. Recarregue a página da gestão.
 2. Gestão → Psicologia → escolha `relatorio_horas_futuro_geral.csv`. Esperado:
@@ -142,7 +145,13 @@ Para conferir o corte exato (18:00:59 no prazo, 18:01:00 em atraso), confie nos 
 
 ---
 
-## 7. Encerrar o teste
+## 7. Razão social no cadastro (só produção)
+
+As NFs do modo teste **não** preenchem o cadastro. Depois de liberar a produção, na primeira NF aceita de cada profissional: em até 5 minutos a coluna **B** (Razão social) da linha dele, na aba da área do `dados_profissionais`, recebe a razão social do prestador lida da NF. Célula já preenchida não é alterada. O log técnico (Execuções → `gatilhoCincoMinutos`) mostra `razões sociais conferidas no cadastro` com quantas foram gravadas.
+
+---
+
+## 8. Encerrar o teste
 
 1. `teste.ativo = nao` e `teste.deslocamento_dias = 0` → **Recarregar configuração**. A fila de teste para na hora: os itens `TESTE-…` não são mais lidos.
 2. Os registros `TESTE-…` podem ficar (são ignorados) ou ser apagados à mão. As pastas `[TESTE] …` do Drive também.

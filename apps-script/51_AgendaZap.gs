@@ -2,7 +2,8 @@
  * @file Cliente do AgendaZap (api-agendazap-v3.md; spec §12). Só o sentido nosso → AgendaZap.
  *
  * Token: Script Properties `AGENDAZAP_TOKEN` (nunca na planilha nem no código).
- * `POST /agendamentos` com `Idempotency-Key` = chave do item da fila (cache de 24 h no AgendaZap).
+ * `POST /agendamentos` com `Idempotency-Key` = `chaveIdempotenciaDoItem` (chave do item + instante
+ * de criação; cache de 24 h no AgendaZap).
  * Horário: `GET /horarios` uma vez por execução (guardado em memória) e o primeiro horário
  * ≥ agora; sem horário hoje, `GET /datas-disponiveis` e a próxima data. O serviço tem
  * 99 reservas por horário (D15), então uma rodada cabe num horário.

@@ -5,7 +5,9 @@
  * (falha transitória, até 3 tentativas, espera 1/2/4 min) · `→ ERRO` (4xx, telefone inválido,
  * tentativas esgotadas). `ENVIANDO` parado há mais de 10 min volta a `PENDENTE`: a mesma
  * `Idempotency-Key` impede duplicar no AgendaZap (cache de 24 h lá).
- * Chave de idempotência: `{ciclo}|{CPF}|{D/E}|{tipo}|{rodada}` (o ciclo já traz a área).
+ * Chave do item: `{ciclo}|{CPF}|{D/E}|{tipo}|{rodada}` (o ciclo já traz a área).
+ * `Idempotency-Key` no AgendaZap: chave do item + `|{criadoEm em ms}` (`chaveIdempotenciaDoItem`),
+ * para que um item recriado depois de apagar a fila (reset do teste) não caia no cache de 24 h.
  * O telefone não fica na fila: o enviador lê o cadastro na hora. Só quando o item termina em
  * `ERRO` depois de tentar, o telefone e o nome usados vão para as colunas R e S (achar a falha).
  */
@@ -107,6 +109,16 @@ const linhaDoItemFila = (i) => [
   i.situacao, i.tentativas, celulaSegura(i.ultimoErro.slice(0, 300)), i.dataHora, i.azId, i.azHash, i.proximaTentativa,
   celulaData(i.criadoEm), celulaTextoDigitos(i.telefoneTentativa), celulaSegura(i.nomeTentativa),
 ];
+
+/**
+ * `Idempotency-Key` enviada ao AgendaZap (pura): chave do item + instante de criação (ms).
+ * As novas tentativas do mesmo item leem a mesma linha e repetem a chave (sem duplicar);
+ * um item recriado depois de apagar a fila nasce com outro instante e ganha chave nova.
+ * Sem instante (célula vazia ou inválida), usa só a chave do item.
+ * @param {ItemFila} item
+ * @returns {string}
+ */
+const chaveIdempotenciaDoItem = (item) => (item.criadoEm > 0 ? `${item.chave}|${item.criadoEm}` : item.chave);
 
 /**
  * Itens do modo atual.

@@ -398,6 +398,21 @@ const telefonesDoRegistro = (registro) => {
   }));
 };
 
+/**
+ * Aviso da conferência para um telefone (pura). 10 dígitos (fixo) só avisa no WhatsApp do
+ * profissional (D): o da contabilidade (E) com 10 dígitos é comum e correto (WhatsApp Business em fixo).
+ * @param {TelefoneDestino} t
+ * @param {string} nome Nome no relatório.
+ * @returns {AvisoConferencia|null}
+ */
+const avisoDoTelefone = (t, nome) => {
+  if (!t.valido) return { codigo: 'TELEFONE_INVALIDO', profissional: nome, mensagem: `WhatsApp ${t.destino} inválido` };
+  if (t.fixo && t.destino === 'D') {
+    return { codigo: 'TELEFONE_FIXO', profissional: nome, mensagem: `WhatsApp ${t.destino} com 10 dígitos (fixo)` };
+  }
+  return null;
+};
+
 /* ───────────────────────── Conferência ───────────────────────── */
 
 /**
@@ -434,8 +449,8 @@ const conferirRelatorio = (relatorio, indice, config, ciclo) => {
     if (cpfs[i] === null) return;
     const pessoa = pessoas.find((x) => x.cpf === cpfs[i]);
     telefonesDoRegistro(pessoa.registro).forEach((t) => {
-      if (!t.valido) avisos.push({ codigo: 'TELEFONE_INVALIDO', profissional: nome, mensagem: `WhatsApp ${t.destino} inválido` });
-      else if (t.fixo) avisos.push({ codigo: 'TELEFONE_FIXO', profissional: nome, mensagem: `WhatsApp ${t.destino} com 10 dígitos (fixo)` });
+      const aviso = avisoDoTelefone(t, nome);
+      if (aviso) avisos.push(aviso);
     });
   });
   const vinculados = new Set(cpfs.filter(Boolean));

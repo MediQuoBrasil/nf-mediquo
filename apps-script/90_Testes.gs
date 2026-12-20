@@ -939,6 +939,84 @@ const testesModelosV2V3 = () => {
   ]);
 };
 
+/* ───────────────────────── Pós-OK, telefones e razão social (incremento 11) ───────────────────────── */
+
+/**
+ * Relação publicada, liberação de reenvio, aviso de telefone e razão social no cadastro.
+ * @returns {ResultadoCaso[]}
+ */
+const testesPosOk = () => {
+  const ehCodigo = (codigo) => (erro) => erro instanceof ErroPortal && erro.codigo === codigo;
+  const dez = calcularCicloDoMes(normalizarConfigCronograma(PARAMS_TESTE_21_20), 2026, 12);
+  const nf = (linha, troca = {}) => ({
+    linha, ciclo: '2026-12|Psicologia', cpf: '11122233344', area: 'Psicologia', situacao: 'ACEITA', razao: 'ANA LTDA', ...troca,
+  });
+  return rodarSuite('Pós-OK e cadastro', [
+    ['Ciclo publicado: novo envio só com liberação do Admin', () => {
+      afirmarLanca(
+        () => exigirReenvioLiberado({ publicado: true, registro: { reenvioLiberado: null } }),
+        ehCodigo(CODIGOS_ERRO.REENVIO_NAO_LIBERADO),
+        'sem liberação',
+      );
+      exigirReenvioLiberado({ publicado: true, registro: { reenvioLiberado: { por: 'Admin', em: 1 } } });
+      exigirReenvioLiberado({ publicado: false, registro: null });
+    }],
+    ['Liberação: só ciclo publicado e até o prazo da NF', () => {
+      afirmarLanca(() => validarLiberacaoReenvio({ publicado: false, marcos: dez }, dez.prazoNf), ehCodigo(CODIGOS_ERRO.CICLO_NAO_PUBLICADO), 'não publicado');
+      afirmarLanca(
+        () => validarLiberacaoReenvio({ publicado: true, marcos: dez }, dez.prazoNf + UM_MINUTO_MS),
+        ehCodigo(CODIGOS_ERRO.REENVIO_FORA_DO_PRAZO),
+        'depois do prazo',
+      );
+      validarLiberacaoReenvio({ publicado: true, marcos: dez }, dez.prazoNf);
+    }],
+    ['Ciclos: liberação gravada e lida na coluna P', () => {
+      const registro = {
+        chave: '2026-12|Psicologia', area: 'Psicologia', mesRef: '2026-12', modelo: 'v1_atual', marcos: dez, publicacao: PUBLICACAO.PUBLICADO,
+        versao: 1, okEm: 1, okPor: 'Gabriela', hash: 'h', arquivoBaseId: '', pastaId: '', etapas: [], relatorioId: '',
+        reenvioLiberado: { por: 'Admin', em: 2 }, linha: 0,
+      };
+      const lido = registroCicloDaLinha({ linha: 5, valores: linhaDoRegistroCiclo(registro) });
+      afirmarIgual(`${lido.reenvioLiberado.por}|${lido.reenvioLiberado.em}`, 'Admin|2', 'liberação');
+      const semLiberacao = registroCicloDaLinha({ linha: 5, valores: linhaDoRegistroCiclo({ ...registro, reenvioLiberado: null }) });
+      afirmarIgual(semLiberacao.reenvioLiberado, null, 'sem liberação');
+    }],
+    ['Relação publicada: total dos valores finais e ordem do relatório', () => {
+      const v = (nome, final) => ({
+        nomeRelatorio: nome, nomeCadastro: nome, totalCentavos: final, ajustes: [], valorFinalCentavos: final,
+        detalhe: { tipo: 'dias', linhas: [] }, justificativas: { adicoes: [], subtracoes: [] },
+      });
+      const r = montarRelacaoPublicada({ versao: 2, okEm: 1, okPor: 'G', reenvioLiberado: null }, [v('Bia', 100), v('Ana', 250)]);
+      afirmarIgual(`${r.totalCentavos}|${r.profissionais.map((p) => p.nomeRelatorio).join(',')}|${r.liberadoPor}`, '350|Bia,Ana|', 'relação');
+    }],
+    ['WhatsApp com 10 dígitos: avisa só o do profissional', () => {
+      const t = telefonesDoRegistro({ lembrete: 'Ambos', telefonePro: '3133334444', telefoneContabilidade: '4141010021' });
+      afirmarIgual(t.map((x) => (avisoDoTelefone(x, 'Michele') || { codigo: '-' }).codigo).join(','), 'TELEFONE_FIXO,-', 'avisos');
+      const invalido = telefonesDoRegistro({ lembrete: 'Contabilidade', telefonePro: '', telefoneContabilidade: '414101002' });
+      afirmarIgual(avisoDoTelefone(invalido[0], 'Michele').codigo, 'TELEFONE_INVALIDO', 'contabilidade inválida ainda avisa');
+    }],
+    ['Razão social: só aceitas de produção depois da marca; a mais recente vence', () => {
+      const r = razoesNovasPorArea([
+        nf(2, { razao: 'ANTIGA LTDA' }),
+        nf(4, { razao: ' ANA  SAUDE LTDA ' }),
+        nf(3, { razao: 'ANA ME' }),
+        nf(5, { ciclo: 'TESTE-2026-12|Psicologia', razao: 'TESTE LTDA' }),
+        nf(6, { situacao: 'QUARENTENA', razao: 'ERRADA' }),
+        nf(7, { cpf: '99988877766', razao: '' }),
+      ], 2);
+      afirmarIgual(`${r.size}|${r.get('Psicologia').size}|${r.get('Psicologia').get('11122233344')}`, '1|1|ANA SAUDE LTDA', 'razões');
+    }],
+    ['Razão social: preenche só B vazia e CPF único na aba', () => {
+      const linha = (razao, cpf) => [razao, 'Profissional', '', '', '', cpf];
+      const celulas = celulasRazaoPendentes(
+        [linha('', '111.222.333-44'), linha('JÁ TEM LTDA', '55566677788'), linha('', '99988877766'), linha('', '99988877766')],
+        new Map([['11122233344', 'ANA LTDA'], ['55566677788', 'OUTRA'], ['99988877766', 'DUPLA']]),
+      );
+      afirmarIgual(celulas.map((c) => `${c.linha}:${c.razao}`).join(','), '2:ANA LTDA', 'células');
+    }],
+  ]);
+};
+
 /* ───────────────────────── Entrada ───────────────────────── */
 
 /**
@@ -960,6 +1038,7 @@ function testarTudo() {
     ...testesRegrasPortal(),
     ...testesCasosDeBorda(),
     ...testesModelosV2V3(),
+    ...testesPosOk(),
   ];
   const falhas = resultados.filter((r) => !r.ok);
   falhas.forEach((f) => console.error(`❌ [${f.suite}] ${f.caso} → ${f.erro}`));

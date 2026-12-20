@@ -29,6 +29,7 @@ const CABECALHOS_ESTADO = Object.freeze({
   [ABAS_ESTADO.CICLOS]: Object.freeze([
     'Chave', 'Área', 'Mês ref.', 'Vigência', 'Modelo', 'Marcos (JSON)', 'Publicação', 'Versão',
     'OK em', 'OK por', 'Hash', 'ID arquivo base', 'ID pasta', 'Etapas (JSON)', 'ID relatório (JSON)',
+    'Reenvio liberado (JSON)',
   ]),
   [ABAS_ESTADO.VALORES]: Object.freeze([
     'Ciclo', 'CPF', 'Versão', 'Nome no relatório', 'Nome no cadastro', 'Total (centavos)',
