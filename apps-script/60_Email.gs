@@ -172,6 +172,25 @@ const montarAnexosEmail = (config, ciclo, tipo) => {
 };
 
 /**
+ * Placeholders dos templates de e-mail (também usados pela simulação em 91_SimulacaoEmail.gs).
+ * @param {ConfigPortal} config
+ * @param {RegistroCiclo} ciclo
+ * @param {string[]} pendentes Nomes de quem ainda não tem NF aceita.
+ * @returns {Record<string, string>}
+ */
+const valoresTemplateEmail = (config, ciclo, pendentes) => {
+  const m = ciclo.marcos;
+  return {
+    area: ciclo.area,
+    mes: `${m.mesReferencia.nome} (${formatarDataCivil(m.vigenciaInicio)} a ${formatarDataCivil(m.vigenciaFim)})`,
+    inicio: formatarDataCivil(m.vigenciaInicio),
+    fim: formatarDataCivil(m.vigenciaFim),
+    pendentes: pendentes.length > 0 ? pendentes.join('\n') : config.email.textoSemPendentes,
+    prazo_nf: textoPrazoNf(m.prazoNf),
+  };
+};
+
+/**
  * Envia um tipo de e-mail de um ciclo (todas as partes). Anexos montados e e-mail enviado fora
  * do lock; o lock só confere que ninguém começou e grava as partes como `ENVIANDO` (reserva).
  * @param {ConfigPortal} config
@@ -217,15 +236,7 @@ const enviarEmailDoCiclo = (config, ciclo, tipo) => {
     });
   });
   if (reservadas.length === 0) return;
-  const m = ciclo.marcos;
-  const valores = {
-    area: ciclo.area,
-    mes: `${m.mesReferencia.nome} (${formatarDataCivil(m.vigenciaInicio)} a ${formatarDataCivil(m.vigenciaFim)})`,
-    inicio: formatarDataCivil(m.vigenciaInicio),
-    fim: formatarDataCivil(m.vigenciaFim),
-    pendentes: pendentes.length > 0 ? pendentes.join('\n') : config.email.textoSemPendentes,
-    prazo_nf: textoPrazoNf(m.prazoNf),
-  };
+  const valores = valoresTemplateEmail(config, ciclo, pendentes);
   const template = config.templatesEmail[tipo];
   const link = `\n\nPasta do ciclo: https://drive.google.com/drive/folders/${ciclo.pastaId}`;
   const corpo = preencherTemplate(template.corpo, valores);

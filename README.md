@@ -33,6 +33,7 @@ Especificação: `docs/fase1-proposta-portal-financeiro.md` (projeto "Verificado
 apps-script/                 Backend (Web App + Sheets/Drive/AgendaZap/e-mail). Arquivos .gs colados no projeto
                              vinculado à planilha "Portal NF · Configuração". Fora do deploy da Vercel.
 apps-script/90_Testes.gs     Testes: rodar testarTudo() no editor do Apps Script.
+apps-script/91_SimulacaoEmail.gs  Simulação do e-mail de atrasados: rodar simularEmailAtrasados() (ver TESTE.md, 6.4).
 assets/js/config/portal.js   Configuração pública (URL /exec do Web App). Sem segredos.
 assets/js/portal/            Profissional: login, "Quem está acessando?", painel, envio da NF. Entrada: app-profissional.js.
 assets/js/portal/pacote/     Pacote cifrado no IndexedDB (login e painel sem esperar o servidor).

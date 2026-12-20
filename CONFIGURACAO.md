@@ -45,13 +45,14 @@ No editor, crie um arquivo de script para cada `.gs` da pasta `apps-script/` (bo
 | `50_Fila` | Fila de WhatsApp | inc. 7 (alterado no 9 e no 11) |
 | `51_AgendaZap` | Cliente do AgendaZap | inc. 7 (alterado no 11) |
 | `52_Rodadas` | Rodadas e enviador da fila | inc. 7 (alterado no 9 e no 11) |
-| `60_Email` | E-mails ao financeiro e alertas | inc. 8 |
+| `60_Email` | E-mails ao financeiro e alertas | inc. 8 (alterado no 12) |
 | `70_LogNegocio` | Logs na planilha "Portal NF · Logs" | inc. 1 (alterado no 9) |
 | `71_LogTecnico` | Log técnico | inc. 0 |
 | `80_Gatilhos` | Gatilhos `onChange` e de tempo (1, 5 e 10 min) | inc. 1 (alterado no 2 e no 11) |
 | `81_Menu` | Menu "Portal NF" na planilha | inc. 1 |
 | `82_Instalacao` | `instalarPortal` | inc. 1 (alterado no 10 e no 11) |
 | `90_Testes` | Testes (`testarTudo`) | inc. 0 (alterado no 10 e no 11) |
+| `91_SimulacaoEmail` | Simulação do e-mail de atrasados (`simularEmailAtrasados`; só para `email.alerta`, não grava nada) | inc. 12 |
 
 Apague o `Código.gs` inicial e substitua o conteúdo do `appsscript.json` pelo do repositório (fuso `America/Sao_Paulo`, V8).
 

@@ -944,3 +944,5 @@ body::before {
 .publicado-acoes .session-sub { margin: 0; }
 .publicado-titulo-individual { margin-top: 18px; }
 .publicado-individual { border-bottom: 1px solid var(--color-border); padding: 6px 0; }
+/* "Dias da vigência" aninhado: cor do texto (como "Justificativas"), não o roxo do nome do profissional. */
+.publicado-individual .valores .detalhe summary { color: var(--color-text); }

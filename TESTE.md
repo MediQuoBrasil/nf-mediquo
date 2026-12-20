@@ -141,6 +141,14 @@ Cada mudança de `teste.deslocamento_dias` pede **Recarregar configuração**. O
 | 6.2 | `7` | — | Envie uma NF pela Gabriela (se tiver a dela, de R$ 2.635,00): aceita com log **`Sucesso - atraso`**, em `Notas fiscais/Atrasadas/` |
 | 6.3 | `13` | 01/01/2027 | Painel: "Aguarde a finalização do relatório financeiro". Upload fechado. Se houve NF em atraso, chega o e-mail **`[TESTE] [ATRASADOS] …`** |
 
+**6.4 — Simular o e-mail de atrasados (sem precisar de outra NF).** Serve para ver assunto, corpo e anexos do `[ATRASADOS]` quando você só tem uma NF (já usada no envio no prazo). Não grava nada (o e-mail real do ciclo continua pendente), não dispara WhatsApp e vai só para `email.alerta`, com `[SIMULAÇÃO]` no assunto.
+
+1. No editor do Apps Script, abra `91_SimulacaoEmail.gs` e edite `SIMULACAO_EMAIL`: `area` (ex.: `'Psicologia'` ou `'Clínica geral'`), `nfUrl` (link do PDF no Drive, ou `''` para sair sem NF) e, se quiser, `profissionais` (nomes que farão o papel de atrasados; vazio = o primeiro em ordem alfabética).
+2. Salve, selecione `simularEmailAtrasados` → **Executar**.
+3. Chega em `email.alerta`: planilha base + ZIP `… - atrasados.zip` com o PDF individual dos escolhidos + a NF (se informada). Os escolhidos saem da lista de pendentes do corpo.
+
+Usa o ciclo publicado mais recente da área no modo atual (`teste.ativo`). O PDF do Drive precisa estar acessível para a conta dona do script.
+
 Para conferir o corte exato (18:00:59 no prazo, 18:01:00 em atraso), confie nos testes automáticos (`testarTudo`, suíte "Casos de borda"): o relógio do teste anda em dias inteiros.
 
 ---
