@@ -32,7 +32,14 @@ const FRENTE_DO_CAMPO = Object.freeze({
   issRetido: 'ISS',
   valor: 'Valor',
 });
-const ORDEM_FRENTES = Object.freeze(['Tomador', 'Competência', 'Impostos', 'ISS', 'Valor']);
+export const ORDEM_FRENTES = Object.freeze(['Tomador', 'Competência', 'Impostos', 'ISS', 'Valor']);
+
+/**
+ * Frente de uma verificação (campos do tomador caem em "Tomador").
+ * @param {string} field
+ * @returns {string}
+ */
+export const frenteDoCampo = (field) => FRENTE_DO_CAMPO[field] ?? 'Tomador';
 
 /**
  * @typedef {Object} AnaliseNf
@@ -49,7 +56,7 @@ const ORDEM_FRENTES = Object.freeze(['Tomador', 'Competência', 'Impostos', 'ISS
  * @returns {string[]}
  */
 const frentesCom = (checks, status) => {
-  const achadas = new Set(checks.filter((c) => c.status === status).map((c) => FRENTE_DO_CAMPO[c.field] ?? 'Tomador'));
+  const achadas = new Set(checks.filter((c) => c.status === status).map((c) => frenteDoCampo(c.field)));
   return ORDEM_FRENTES.filter((f) => achadas.has(f));
 };
 

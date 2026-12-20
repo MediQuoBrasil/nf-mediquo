@@ -38,7 +38,7 @@ const CABECALHOS_ESTADO = Object.freeze({
   [ABAS_ESTADO.NFS]: Object.freeze([
     'nf_id', 'Ciclo', 'CPF', 'Área', 'Situação', 'Janela', 'Recebida em', 'Quem', 'Número', 'Chave',
     'CNPJ prestador', 'Razão prestador', 'Valor (centavos)', 'Competência', 'Emissão', 'Frentes com erro',
-    'ID arquivo', 'Nome do arquivo', 'SHA-256', 'Vinculada a',
+    'ID arquivo', 'Nome do arquivo', 'SHA-256', 'Vinculada a', 'Erros (JSON)',
   ]),
   [ABAS_ESTADO.TRAVAMENTOS]: Object.freeze([
     'Pessoa', 'CPF', 'Área', 'NF original', 'Nº NF original', 'Desde', 'Liberado em', 'NF cancelada', 'Ciclo',

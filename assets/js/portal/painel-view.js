@@ -8,6 +8,7 @@
 import { byId, createEl } from '../ui/dom.js';
 import { formatMoney } from '../core/money-utils.js';
 import { formatarInstante, situacaoDaArea } from './situacao.js';
+import blocoQuarentena from './quarentena-view.js';
 
 /**
  * @typedef {Object} SessaoPublica
@@ -29,7 +30,8 @@ import { formatarInstante, situacaoDaArea } from './situacao.js';
  *   valorFinalCentavos: number, detalhe: {tipo: string, linhas: Array<Record<string, any>>},
  *   justificativas: {adicoes: string[], subtracoes: string[]}}|null} valores
  * @property {{recebidaEm: number|null, numero: string, janela: string}|null} nf
- * @property {{numero: string, desde: number|null}|null} trava
+ * @property {{numero: string, desde: number|null, frentes?: string[],
+ *   erros?: import('./erros-nf.js').ErroNf[]}|null} trava  `frentes`/`erros`: da NF em quarentena.
  */
 
 /**
@@ -154,8 +156,8 @@ const mensagem = (s, e) => {
     case 'TRAVADO':
       return {
         titulo: `Envie a NF ${e.area.trava?.numero || ''} cancelada`,
-        texto: 'Sua NF ficou em quarentena por erro. Cancele essa nota na prefeitura e envie aqui o PDF da NF cancelada; '
-          + 'depois, envie a nota correta.',
+        texto: `A sua NF${e.area.trava?.numero ? ` ${e.area.trava.numero}` : ''} tem erro. Por isso, ela ficou parada (em quarentena) `
+          + 'e não segue para pagamento. Veja abaixo cada erro e o que fazer.',
       };
     case 'AGUARDANDO':
       return {
@@ -193,6 +195,7 @@ const criarPainelView = () => {
   const titulo = byId('painelTitulo');
   const texto = byId('painelTexto');
   const upload = byId('painelUpload');
+  const erros = byId('painelErros');
   const valores = byId('painelValores');
   const faixaTeste = byId('faixaTeste');
   /** @type {() => Promise<void>} */
@@ -209,6 +212,9 @@ const criarPainelView = () => {
       titulo.textContent = m.titulo;
       texto.textContent = m.texto;
       tela.setAttribute('data-estado', s === 'PENDENTE_ATRASO' || s === 'TRAVADO' ? 'atraso' : s.toLowerCase());
+      const quarentena = s === 'TRAVADO' && e.area.trava ? blocoQuarentena(e.area.trava) : null;
+      erros.replaceChildren(...(quarentena ? [quarentena] : []));
+      erros.hidden = quarentena === null;
       upload.hidden = !['TRAVADO', 'PENDENTE', 'PENDENTE_ATRASO'].includes(s);
       const mostrarValores = e.area.valores && !['AGUARDANDO', 'SEM_VALOR'].includes(s);
       valores.replaceChildren(...(mostrarValores ? [blocoValores(e.area.valores)] : []));

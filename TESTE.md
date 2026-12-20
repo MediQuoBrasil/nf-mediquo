@@ -100,9 +100,9 @@ Saia e entre como **Maycon → Psicologia → Profissional** (ou **Contabilidade
 
 | # | Envie | Esperado |
 |---|---|---|
-| 4.1 | `Competência_errada.pdf` (NF 26, competência 26/10, emitida em 25/11) | "Erro em Competência…: a NF ficou em quarentena", com o detalhe da frente. O painel passa a pedir **a NF 26 cancelada**. Log: `Falha - Competência` (ou com mais frentes, se houver). Drive: `Quarentena/QUARENTENA - MAYCON - NF 26 - ….pdf`. Estado → `Travamentos`: uma linha ativa |
+| 4.1 | `Competência_errada.pdf` (NF 26, competência 26/10, emitida em 25/11) | "A NF ficou em quarentena. Veja acima o que está errado e o que fazer." O painel passa a pedir **a NF 26 cancelada** e mostra o bloco **"O que está errado na NF 26"**: cada erro numerado ("1 - Erro na competência (mês do serviço)"), com "Como está na sua nota" e "Como é o correto", e o passo a passo. **Recarregue a página (F5)**: o bloco continua lá. Log: `Falha - Competência` (ou com mais frentes, se houver). Drive: `Quarentena/QUARENTENA - MAYCON - NF 26 - ….pdf`. Estado → `Travamentos`: uma linha ativa; `NFs`: coluna `Erros (JSON)` preenchida |
 | 4.2 | `Competência_corrigido.pdf` (ainda travado) | "Este arquivo não é uma NF cancelada." Log: `Recusado - não é cancelada`. Continua travado |
-| 4.3 | `NF_cancelada.pdf` | "NF 26 cancelada recebida. Agora envie a nota correta." Log: `Sucesso - cancelada (destrava NF 26)`. Drive: `CANCELADA - NF 26 - ….pdf` na Quarentena |
+| 4.3 | `NF_cancelada.pdf` | "NF 26 cancelada recebida. Agora envie a nota correta." O bloco de erros some. Log: `Sucesso - cancelada (destrava NF 26)`. Drive: `CANCELADA - NF 26 - ….pdf` na Quarentena |
 | 4.4 | `Competência_corrigido.pdf` | **NF recebida**. Log: `Sucesso`. Drive: `Notas fiscais/MAYCON - NF 27 - 3.330,00.pdf`. A partir daqui o Maycon sai da fila de lembretes |
 | 4.5 | `Competência_corrigido.pdf` de novo | Sem upload na tela (NF já recebida). Se outra aba ainda tinha o upload aberto: "Já existe NF recebida neste ciclo." |
 

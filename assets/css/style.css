@@ -922,6 +922,28 @@ body::before {
 .dropzone.dragover { border-color: var(--color-accent); }
 .nf-resultado .alert-banner { margin-top: 12px; flex-direction: column; align-items: flex-start; }
 .nf-resultado .lista-simples { color: var(--color-text-muted); font-weight: 400; font-family: var(--font-body); }
+
+/* Erros da NF em quarentena (painel do profissional, situação TRAVADO) */
+.quarentena {
+  margin: 16px 0;
+  padding: 1rem 1.1rem;
+  background: var(--color-danger-soft);
+  border-left: 3px solid var(--color-danger);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+.quarentena-titulo { margin: 0 0 4px; font-family: var(--font-display); font-size: 1.05rem; font-weight: 700; color: var(--color-danger); }
+.erros-nf { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.erro-nf { padding: 0.85rem 1rem; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-sm); }
+.erro-nf-titulo { margin: 0 0 6px; font-family: var(--font-display); font-size: 1rem; font-weight: 700; color: var(--color-text); }
+.erro-nf-explicacao { margin: 0 0 8px; font-size: 0.92rem; line-height: 1.5; color: var(--color-text-muted); }
+.erro-campo { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--color-border); }
+.erro-campo-nome { margin: 0 0 4px; font-weight: 700; color: var(--color-text); }
+.erro-linha { margin: 2px 0; font-size: 0.95rem; line-height: 1.5; overflow-wrap: anywhere; }
+.erro-linha-rotulo { font-weight: 600; color: var(--color-text-muted); }
+.erro-linha-nota .erro-linha-valor { color: var(--color-danger); font-weight: 600; }
+.erro-linha-correto .erro-linha-valor { color: var(--color-success); font-weight: 600; }
+.quarentena-passos { margin-top: 14px; }
+.quarentena-passos ol { margin: 4px 0 0; padding-left: 20px; font-size: 0.95rem; line-height: 1.6; color: var(--color-text); }
 #relatorioCiclo { margin-bottom: 1rem; }
 #okExtras { margin: 12px 0; }
 #okExtras textarea { width: 100%; resize: vertical; }

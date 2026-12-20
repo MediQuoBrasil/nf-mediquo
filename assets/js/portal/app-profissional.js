@@ -19,6 +19,7 @@ import criarPacoteStore from './pacote/pacote-store.js';
 import { credencialCanonica } from './pacote/cripto.js';
 import { iniciarPagina, criarAlerta, mensagemDeFalha } from './pagina.js';
 import analisarNf from '../validation/nf-pipeline.js';
+import errosDaAnalise from './erros-nf.js';
 import { createLogger } from '../core/logger.js';
 import { byId } from '../ui/dom.js';
 import showToast from '../ui/toast.js';
@@ -303,9 +304,11 @@ const iniciar = () => {
         return;
       }
       const veredito = { cancelada: 'CANCELADA', erro: 'QUARENTENA', ok: 'ACEITA' }[analise.tipo];
+      const erros = analise.tipo === 'erro' ? errosDaAnalise(analise) : [];
       const resposta = await chamarApi('prof.nf', {
         veredito,
         frentes: analise.frentes,
+        erros,
         metadados: analise.metadados,
         valorEsperadoCentavos: travado ? null : area.valores?.valorFinalCentavos ?? null,
         arquivo: { nome: arquivo.name, base64: await paraBase64(arquivo) },
@@ -326,16 +329,16 @@ const iniciar = () => {
         area.nf = { recebidaEm: Date.now() + relogio.diferencaMs, numero: d.numero, janela: d.janela };
         showToast('NF recebida.', 'success');
       } else if (d.situacao === 'QUARENTENA') {
-        area.trava = { numero: d.numero, desde: Date.now() };
-        upload.resultado('erro', `Erro em ${analise.frentes.join(', ')}: a NF ficou em quarentena.`, analise.checks
-          .filter((c) => c.status === 'erro').map((c) => ({
-            rotulo: c.label,
-            texto: `esperado ${c.expected || '—'}; na nota: ${c.found || 'não encontrado'}${c.note ? ` · ${c.note}` : ''}`,
-            erro: true,
-          })));
+        // Os erros ficam no painel (e voltam do servidor ao recarregar) até a NF cancelada chegar.
+        area.trava = {
+          numero: d.numero, desde: Date.now(), frentes: analise.frentes, erros,
+        };
+        upload.resultado('erro', 'A NF ficou em quarentena. Veja acima o que está errado e o que fazer.');
       } else {
         area.trava = null;
-        showToast(`NF ${d.destravouNf} cancelada recebida. Agora envie a nota correta.`, 'success');
+        const aviso = `NF ${d.destravouNf} cancelada recebida. Agora envie a nota correta.`;
+        upload.resultado('info', aviso);
+        showToast(aviso, 'success');
       }
       render();
       atualizarDoServidor().catch(() => {});

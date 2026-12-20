@@ -22,7 +22,8 @@
  * @property {{nomeRelatorio: string, totalCentavos: number, ajustes: AjusteValor[], valorFinalCentavos: number,
  *   detalhe: RegistroValor['detalhe'], justificativas: RegistroValor['justificativas']}|null} valores
  * @property {{recebidaEm: number|null, numero: string, janela: string}|null} nf
- * @property {{numero: string, desde: number|null}|null} trava
+ * @property {{numero: string, desde: number|null, frentes: string[], erros: ErroNf[]}|null} trava
+ *   `frentes` e `erros`: da NF em quarentena que causou a trava (a tela mostra até a cancelada chegar).
  */
 
 /**
@@ -59,9 +60,16 @@ const ciclosPublicos = (dados) => Object.keys(dados.ciclos).reduce((acc, area) =
 }), {});
 
 /**
+ * @typedef {Object} IndicesPainel
+ * @property {Map<string, RegistroValor>} valores  Chave `{ciclo}#{cpf}`.
+ * @property {Map<string, RegistroNf>} nfs         NFs aceitas; chave `{ciclo}#{cpf}`.
+ * @property {Map<string, RegistroNf>} quarentena  NFs em quarentena; chave `nf_id` (a trava aponta para ela).
+ */
+
+/**
  * Índices para montar muitos painéis sem varrer as listas a cada pessoa.
  * @param {DadosPainel} dados
- * @returns {{valores: Map<string, RegistroValor>, nfs: Map<string, RegistroNf>}} Chaves `{ciclo}#{cpf}`.
+ * @returns {IndicesPainel}
  */
 const indexarDadosPainel = (dados) => {
   const versaoDe = new Map(Object.values(dados.ciclos)
@@ -71,7 +79,8 @@ const indexarDadosPainel = (dados) => {
     .filter((v) => versaoDe.get(v.ciclo) === v.versao)
     .map((v) => [`${v.ciclo}#${v.cpf}`, v]));
   const nfs = new Map(dados.nfs.filter((n) => n.situacao === SITUACOES_NF.ACEITA).map((n) => [`${n.ciclo}#${n.cpf}`, n]));
-  return { valores, nfs };
+  const quarentena = new Map(dados.nfs.filter((n) => n.situacao === SITUACOES_NF.QUARENTENA).map((n) => [n.nfId, n]));
+  return { valores, nfs, quarentena };
 };
 
 /**
@@ -80,7 +89,7 @@ const indexarDadosPainel = (dados) => {
  * @param {string} cpf
  * @param {RegistroArea[]} registros
  * @param {DadosPainel} dados
- * @param {{valores: Map<string, RegistroValor>, nfs: Map<string, RegistroNf>}} indices
+ * @param {IndicesPainel} indices
  * @returns {PainelPessoa}
  */
 const montarPainelPessoa = (config, cpf, registros, dados, indices) => ({
@@ -90,6 +99,7 @@ const montarPainelPessoa = (config, cpf, registros, dados, indices) => ({
     const valor = ciclo && ciclo.publicado ? indices.valores.get(`${ciclo.chave}#${cpf}`) : undefined;
     const nf = ciclo ? indices.nfs.get(`${ciclo.chave}#${cpf}`) : undefined;
     const trava = dados.travas.get(chavePessoaArea(config, cpf, r.area));
+    const nfTravada = trava ? indices.quarentena.get(trava.nfOriginal) : undefined;
     return {
       area: r.area,
       nome: r.nome,
@@ -102,7 +112,12 @@ const montarPainelPessoa = (config, cpf, registros, dados, indices) => ({
         justificativas: valor.justificativas,
       } : null,
       nf: nf ? { recebidaEm: nf.recebidaEm, numero: nf.numero, janela: nf.janela } : null,
-      trava: trava ? { numero: trava.numeroOriginal, desde: trava.desde } : null,
+      trava: trava ? {
+        numero: trava.numeroOriginal,
+        desde: trava.desde,
+        frentes: nfTravada ? frentesDaNf(nfTravada) : [],
+        erros: nfTravada ? errosDaNf(nfTravada) : [],
+      } : null,
     };
   }),
 });

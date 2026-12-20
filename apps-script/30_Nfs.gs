@@ -9,6 +9,9 @@
  * Ordem: Drive → planilha. Se a planilha falhar, o arquivo vai para `_orfaos/`.
  * Falha de sistema nunca quarentena nem trava: só `Log_Falhas_Sistema` e "tente novamente".
  *
+ * Na quarentena também guarda o detalhe dos erros (coluna `Erros (JSON)`), que o painel mostra
+ * até a NF cancelada chegar. É só exibição: vem do navegador, é validado no formato e não decide nada.
+ *
  * Ações: `prof.nf` (envio), `prof.registrarRecusa` (recusa feita no navegador, só log),
  * `sistema.registrarFalha` (falha de leitura/biblioteca no navegador, só log).
  */
@@ -51,6 +54,7 @@ const MAX_BYTES_NF = 4 * 1024 * 1024;
  * @property {string} nomeArquivo
  * @property {string} sha256
  * @property {string} vinculadaA
+ * @property {string} erros           JSON de ErroNf[] (só QUARENTENA; '' nas demais).
  * @property {number} linha
  */
 
@@ -81,6 +85,7 @@ const registroNfDaLinha = (l) => {
     nomeArquivo: String(v[17] ?? ''),
     sha256: String(v[18] ?? ''),
     vinculadaA: String(v[19] ?? ''),
+    erros: String(v[20] ?? ''),
     linha: l.linha,
   };
 };
@@ -93,7 +98,7 @@ const linhaDaNf = (r) => [
   r.nfId, r.ciclo, celulaTextoDigitos(r.cpf), r.area, r.situacao, r.janela, celulaData(r.recebidaEm), r.quem,
   celulaTextoDigitos(r.numero), celulaTextoDigitos(r.chave), celulaTextoDigitos(r.cnpj), celulaSegura(r.razao),
   r.valorCentavos, celulaSegura(r.competencia), celulaSegura(r.emissao), r.frentes, r.arquivoId,
-  celulaSegura(r.nomeArquivo), r.sha256, r.vinculadaA,
+  celulaSegura(r.nomeArquivo), r.sha256, r.vinculadaA, celulaSegura(r.erros || ''),
 ];
 
 /**
@@ -118,10 +123,68 @@ const nfsAceitasDoCiclo = (config, chaveDoCiclo, nfs) => new Set((nfs || lerNfs(
 
 /* ───────────────────────── Entrada (pura) ───────────────────────── */
 
+/** Limites do detalhe dos erros (só exibição; vem do navegador e não decide nada). */
+const LIMITES_ERROS_NF = Object.freeze({ CAMPOS: 12, TEXTO: 200 });
+
+/**
+ * Um campo com erro, já no texto da tela.
+ * @typedef {Object} CampoComErroNf
+ * @property {string} campo    Ex.: "Endereço".
+ * @property {string} naNota   Como está na nota.
+ * @property {string} correto  Como deveria estar.
+ */
+
+/**
+ * Erros de uma frente (mostrados ao profissional até a NF cancelada chegar).
+ * @typedef {Object} ErroNf
+ * @property {string} frente   Um de FRENTES_NF.
+ * @property {CampoComErroNf[]} campos
+ */
+
+/**
+ * Valida o detalhe dos erros (formato e tamanho; só entram frentes que estão no veredito). Pura.
+ * Uma frente sem campo válido fica de fora: a tela mostra só o título dela (pelas `frentes`).
+ * @param {unknown} bruto
+ * @param {string[]} frentes Já validadas.
+ * @returns {ErroNf[]} Na ordem de FRENTES_NF, uma entrada por frente.
+ */
+const lerErrosNf = (bruto, frentes) => {
+  const lista = Array.isArray(bruto) ? bruto : [];
+  return frentes.reduce((acc, frente) => {
+    const item = /** @type {Record<string, unknown>|undefined} */ (lista
+      .find((e) => e && typeof e === 'object' && /** @type {Record<string, unknown>} */ (e).frente === frente));
+    const campos = (item && Array.isArray(item.campos) ? item.campos : [])
+      .filter((c) => c && typeof c === 'object')
+      .slice(0, LIMITES_ERROS_NF.CAMPOS)
+      .map((c) => ({
+        campo: textoLimpo(c.campo, LIMITES_ERROS_NF.TEXTO),
+        naNota: textoLimpo(c.naNota, LIMITES_ERROS_NF.TEXTO),
+        correto: textoLimpo(c.correto, LIMITES_ERROS_NF.TEXTO),
+      }))
+      .filter((c) => c.campo !== '' && c.correto !== '');
+    return campos.length > 0 ? [...acc, { frente, campos }] : acc;
+  }, /** @type {ErroNf[]} */ ([]));
+};
+
+/**
+ * Frentes com erro gravadas na NF ("Competência, Valor" → ['Competência', 'Valor']).
+ * @param {RegistroNf} r
+ * @returns {string[]}
+ */
+const frentesDaNf = (r) => r.frentes.split(',').map((f) => f.trim()).filter((f) => FRENTES_NF.includes(f));
+
+/**
+ * Detalhe dos erros guardado na planilha (JSON inválido ou vazio → []).
+ * @param {RegistroNf} r
+ * @returns {ErroNf[]}
+ */
+const errosDaNf = (r) => lerErrosNf(jsonDaCelula(r.erros, []), frentesDaNf(r));
+
 /**
  * @typedef {Object} EnvioNf
  * @property {string} veredito     Um de SITUACOES_NF.
  * @property {string[]} frentes    Com erro (QUARENTENA).
+ * @property {ErroNf[]} erros      Detalhe por frente (QUARENTENA; [] nas demais).
  * @property {{numero: string, chave: string, cnpj: string, razao: string, valorCentavos: number,
  *   competencia: string, emissao: string}} meta
  * @property {number[]} bytes
@@ -149,9 +212,11 @@ const lerEnvioNf = (dados) => {
   const inicio = String.fromCharCode(...bytes.slice(0, 1024).map((b) => b & 255));
   if (!inicio.includes('%PDF-')) throw new ErroPortal(CODIGOS_ERRO.ARQUIVO_INVALIDO, 'sem assinatura %PDF- no início do arquivo');
   const valor = Number.isSafeInteger(m.valorCentavos) && m.valorCentavos >= 0 ? m.valorCentavos : 0;
+  const frentesValidas = FRENTES_NF.filter((f) => frentes.includes(f));
   return {
     veredito,
-    frentes: FRENTES_NF.filter((f) => frentes.includes(f)),
+    frentes: frentesValidas,
+    erros: veredito === SITUACOES_NF.QUARENTENA ? lerErrosNf(dados.erros, frentesValidas) : [],
     meta: {
       numero: digitos(m.numero, 20).replace(/^0+(?=\d)/, ''),
       chave: digitos(m.chave, 50),
@@ -349,6 +414,7 @@ const acaoEnviarNf = (dados, contexto) => {
             situacao: SITUACOES_NF.CANCELADA,
             janela: '',
             frentes: '',
+            erros: '',
             arquivoId: arquivo.getId(),
             nomeArquivo: nome,
             vinculadaA: trava.nfOriginal,
@@ -366,7 +432,14 @@ const acaoEnviarNf = (dados, contexto) => {
     const { janela } = decisao;
     const aceita = envio.veredito === SITUACOES_NF.ACEITA;
     const registro = {
-      ...base, ciclo: ciclo.chave, situacao: envio.veredito, janela, frentes: envio.frentes.join(', '), arquivoId: '', nomeArquivo: '',
+      ...base,
+      ciclo: ciclo.chave,
+      situacao: envio.veredito,
+      janela,
+      frentes: envio.frentes.join(', '),
+      erros: aceita ? '' : JSON.stringify(envio.erros),
+      arquivoId: '',
+      nomeArquivo: '',
     };
     let nomeArquivo;
     let pasta;

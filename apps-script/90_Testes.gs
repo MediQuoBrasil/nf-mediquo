@@ -741,6 +741,29 @@ const testesCasosDeBorda = () => {
       afirmarIgual(`Falha - ${joinPtBr(envio.frentes)}`, 'Falha - Competência e Valor', 'log');
       afirmarIgual(joinPtBr(['Tomador', 'Impostos', 'ISS']), 'Tomador, Impostos e ISS', 'três');
     }],
+    ['Detalhe dos erros da quarentena: só frentes do veredito, campos limpos, volta da planilha', () => {
+      const envio = lerEnvioNf({
+        veredito: 'QUARENTENA',
+        frentes: ['Tomador', 'ISS'],
+        erros: [
+          { frente: 'ISS', campos: [{ campo: 'ISS retido', naNota: 'ISS não retido', correto: 'ISS retido pelo tomador' }] },
+          { frente: 'Valor', campos: [{ campo: 'Valor', naNota: 'R$ 1,00', correto: 'R$ 2,00' }] },
+          { frente: 'Tomador', campos: [{ campo: '  Endereço ', naNota: 'Rua Santa Durão', correto: 'Rua Santa Rita Durão' }, 'x', { campo: '' }] },
+        ],
+        metadados: {},
+        arquivo: { nome: 'a.pdf', base64: 'JVBERi0xLjQ=' },
+      });
+      afirmarIgual(envio.erros.map((e) => e.frente).join(','), 'Tomador,ISS', 'frentes do detalhe');
+      afirmarIgual(envio.erros[0].campos.length, 1, 'campos inválidos descartados');
+      afirmarIgual(envio.erros[0].campos[0].campo, 'Endereço', 'texto limpo');
+      const registro = { frentes: 'Tomador, ISS', erros: JSON.stringify(envio.erros) };
+      afirmarIgual(JSON.stringify(errosDaNf(registro)), JSON.stringify(envio.erros), 'ida e volta');
+      afirmarIgual(errosDaNf({ frentes: 'Tomador', erros: '' }).length, 0, 'NF antiga sem detalhe');
+      const aceita = lerEnvioNf({
+        veredito: 'ACEITA', frentes: [], erros: envio.erros, metadados: {}, arquivo: { nome: 'a.pdf', base64: 'JVBERi0xLjQ=' },
+      });
+      afirmarIgual(aceita.erros.length, 0, 'aceita não guarda erros');
+    }],
     ['Valor mudou no reenvio da planilha → recusa sem travar', () => {
       afirmarIgual(decidirEnvioNf(ENVIO_OK, estadoEnvio({ valorCentavos: 336000 })).codigo, CODIGOS_ERRO.VALOR_MUDOU, 'valor novo');
       const semValorInformado = decidirEnvioNf({ veredito: 'ACEITA', valorEsperadoCentavos: null }, estadoEnvio());
