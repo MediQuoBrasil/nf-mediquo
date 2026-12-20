@@ -2,12 +2,13 @@
  * @file Gestão: conferência e OK do relatório (spec §9.6, §18.1).
  *
  * `gestao.conferir` {area, relatorio}: confere e devolve a tela de conferência (sem gravar estado).
- * `gestao.ok` {area, relatorio, hash, arquivo, justificativa?, novoPrazoNf?}: publica.
+ * `gestao.ok` {area, relatorio, hash, arquivo, anexos?, justificativa?, novoPrazoNf?}: publica.
  * `gestao.registrarUpload` {area, status}: registra no Log_Gestão uma planilha recusada no navegador.
  *
  * OK idempotente pelo estado do ciclo, sob lock: mesmo hash já publicado → "já publicado";
  * dois cliques = uma publicação. Etapas: pasta → arquivos (planilha base + relatório normalizado)
- * → valores (um setValues) → fila "NF Disponível" (só na 1ª versão) → PUBLICADO.
+ * → valores (um setValues) → fila "NF Disponível" (1ª versão: todos; reenvio: só quem entrou
+ * ou mudou de valor) → PUBLICADO.
  * Cada etapa fica marcada em `Ciclos`; se a execução cair depois dos arquivos,
  * o gatilho de minuto (`retomarPublicacoes`) termina o que faltou.
  */
@@ -15,8 +16,8 @@
 /** Etapas da publicação, em ordem. */
 const ETAPAS_OK = Object.freeze(['pasta', 'arquivos', 'valores', 'fila']);
 
-/** Maior planilha aceita no OK (bytes). */
-const MAX_BYTES_PLANILHA = 10 * 1024 * 1024;
+/** Maior planilha aceita no OK (bytes). Base64 de 5 MB ≈ 6,7 M caracteres, dentro do corpo máximo (03_Http). */
+const MAX_BYTES_PLANILHA = 5 * 1024 * 1024;
 
 /**
  * Área pedida, se a sessão da gestão tem acesso a ela (IDOR: a lista vem do cadastro).
@@ -83,19 +84,62 @@ const acaoConferirRelatorio = (dados, contexto) => {
   }
 };
 
+/** Tipos de arquivo de relatório aceitos (v2/v3 também chegam em CSV, §3.4). */
+const MIME_RELATORIO = Object.freeze({
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  csv: 'text/csv',
+});
+
+/** Máximo de arquivos individuais no OK (v2). */
+const MAX_ANEXOS_RELATORIO = 300;
+
 /**
- * Lê o arquivo do relatório enviado junto do OK.
- * @param {unknown} arquivo `{nome, base64}`.
- * @returns {{nome: string, bytes: number[]}}
+ * @typedef {Object} ArquivoRelatorio
+ * @property {string} nome
+ * @property {number[]} bytes
+ * @property {string} mime
+ */
+
+/**
+ * Lê um arquivo do relatório (`{nome, base64}`): .xlsx com assinatura ZIP ou .csv em texto.
+ * @param {unknown} arquivo
+ * @param {number} maxBytes
+ * @returns {ArquivoRelatorio}
  * @throws {ErroPortal} ARQUIVO_INVALIDO.
  */
-const lerArquivoPlanilha = (arquivo) => {
+const lerArquivoRelatorio = (arquivo, maxBytes) => {
   const a = /** @type {Record<string, unknown>} */ (arquivo || {});
   const nome = textoLimpo(a.nome, 150).replace(/[\\/:*?"<>|]/g, '_');
-  if (!/\.xlsx$/i.test(nome)) throw new ErroPortal(CODIGOS_ERRO.ARQUIVO_INVALIDO, 'planilha sem extensão .xlsx');
-  const bytes = bytesDoBase64(a.base64, MAX_BYTES_PLANILHA);
-  if ((bytes[0] & 255) !== 0x50 || (bytes[1] & 255) !== 0x4b) throw new ErroPortal(CODIGOS_ERRO.ARQUIVO_INVALIDO, 'xlsx sem assinatura ZIP');
-  return { nome, bytes };
+  const extensao = (/\.(xlsx|csv)$/i.exec(nome) || [])[1];
+  if (!extensao) throw new ErroPortal(CODIGOS_ERRO.ARQUIVO_INVALIDO, 'relatório sem extensão .xlsx ou .csv');
+  const bytes = bytesDoBase64(a.base64, maxBytes);
+  const tipo = extensao.toLowerCase();
+  if (tipo === 'xlsx' && ((bytes[0] & 255) !== 0x50 || (bytes[1] & 255) !== 0x4b)) {
+    throw new ErroPortal(CODIGOS_ERRO.ARQUIVO_INVALIDO, 'xlsx sem assinatura ZIP');
+  }
+  if (tipo === 'csv' && bytes.slice(0, 4096).some((b) => b === 0)) throw new ErroPortal(CODIGOS_ERRO.ARQUIVO_INVALIDO, 'csv binário');
+  return { nome, bytes, mime: MIME_RELATORIO[tipo] };
+};
+
+/**
+ * Arquivos enviados junto do OK: o principal (planilha base: xlsx do v1/Pega Plantão ou o geral
+ * do v2/v3) e, no v2, os individuais. Soma limitada a MAX_BYTES_PLANILHA.
+ * @param {Record<string, unknown>} dados `{arquivo, anexos?}`.
+ * @returns {{principal: ArquivoRelatorio, anexos: ArquivoRelatorio[]}}
+ * @throws {ErroPortal} ARQUIVO_INVALIDO.
+ */
+const lerArquivosRelatorio = (dados) => {
+  const principal = lerArquivoRelatorio(dados.arquivo, MAX_BYTES_PLANILHA);
+  const brutos = Array.isArray(dados.anexos) ? dados.anexos : [];
+  if (brutos.length > MAX_ANEXOS_RELATORIO) throw new ErroPortal(CODIGOS_ERRO.ARQUIVO_INVALIDO, 'individuais demais');
+  let restante = MAX_BYTES_PLANILHA - principal.bytes.length;
+  const anexos = brutos.map((b) => {
+    if (restante <= 0) throw new ErroPortal(CODIGOS_ERRO.ARQUIVO_INVALIDO, 'arquivos do relatório acima do limite');
+    const arquivo = lerArquivoRelatorio(b, restante);
+    restante -= arquivo.bytes.length;
+    return arquivo;
+  });
+  return { principal, anexos };
 };
 
 /**
@@ -112,7 +156,8 @@ const lerDataHoraLocal = (texto) => {
 };
 
 /**
- * Marcos do primeiro OK: congelados; depois do prazo da NF, só Admin, com novo prazo.
+ * Marcos do primeiro OK: congelados (com os horários da fila, para uma mudança de config
+ * no meio do ciclo não criar rodadas novas); depois do prazo da NF, só Admin, com novo prazo.
  * @param {ConfigPortal} config
  * @param {CicloDaArea} ciclo
  * @param {Sessao} sessao
@@ -122,7 +167,8 @@ const lerDataHoraLocal = (texto) => {
  * @throws {ErroPortal} PRAZO_NF_PASSOU.
  */
 const marcosDoPrimeiroOk = (config, ciclo, sessao, dados, instanteCiclo) => {
-  if (estaAteOMinuto(instanteCiclo, ciclo.marcos.prazoNf)) return ciclo.marcos;
+  const fila = { inicioDiario: config.fila.inicioDiario, criticoHorarios: config.fila.criticoHorarios };
+  if (estaAteOMinuto(instanteCiclo, ciclo.marcos.prazoNf)) return { ...ciclo.marcos, fila };
   const novo = lerDataHoraLocal(dados.novoPrazoNf);
   const valido = sessao.admin && novo !== null && novo > instanteCiclo && novo < ciclo.marcos.fimJanelaAtraso;
   if (!valido) throw new ErroPortal(CODIGOS_ERRO.PRAZO_NF_PASSOU, 'OK depois do prazo da NF sem Admin ou sem novo prazo válido');
@@ -130,6 +176,7 @@ const marcosDoPrimeiroOk = (config, ciclo, sessao, dados, instanteCiclo) => {
     ...ciclo.marcos,
     prazoNf: novo,
     emailNoPrazo: novo + (config.cronograma.emailNoPrazoMinutos * UM_MINUTO_MS),
+    fila,
   };
 };
 
@@ -196,11 +243,11 @@ const linhasDeValores = (registro, relatorio, cpfs, indice) => relatorio.profiss
  * @param {IndiceCadastro} indice
  * @param {RegistroCiclo} inicial
  * @param {{relatorio: RelatorioNormalizado, cpfs: Array<string|null>}} conteudo
- * @param {{nome: string, bytes: number[]}|null} arquivo  Só disponível na requisição do OK.
+ * @param {{principal: ArquivoRelatorio, anexos: ArquivoRelatorio[]}|null} arquivos  Só disponíveis na requisição do OK.
  * @param {number} instante Real.
  * @returns {RegistroCiclo}
  */
-const executarEtapasOk = (config, indice, inicial, conteudo, arquivo, instante) => {
+const executarEtapasOk = (config, indice, inicial, conteudo, arquivos, instante) => {
   let registro = inicial;
   const feita = (etapa) => registro.etapas.includes(etapa);
   const marcar = (etapa, mudancas) => {
@@ -208,10 +255,11 @@ const executarEtapasOk = (config, indice, inicial, conteudo, arquivo, instante) 
   };
   if (!feita('pasta')) marcar('pasta', { pastaId: pastaDoCiclo(config, registro.area, registro.marcos).getId() });
   if (!feita('arquivos')) {
-    if (arquivo === null) throw new ErroPortal(CODIGOS_ERRO.CONFERENCIA_MUDOU, 'retomada sem os arquivos: refazer o OK');
+    if (arquivos === null) throw new ErroPortal(CODIGOS_ERRO.CONFERENCIA_MUDOU, 'retomada sem os arquivos: refazer o OK');
     const base = subpastaDoCiclo(registro.pastaId, PASTAS_CICLO.BASE);
-    const mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-    const planilha = salvarArquivo(base, arquivo.bytes, mime, `v${registro.versao} - ${arquivo.nome}`);
+    const { principal } = arquivos;
+    const planilha = salvarArquivo(base, principal.bytes, principal.mime, `v${registro.versao} - ${principal.nome}`);
+    arquivos.anexos.forEach((a) => salvarArquivo(base, a.bytes, a.mime, `v${registro.versao} - individual - ${a.nome}`));
     const json = salvarArquivo(
       base,
       Utilities.newBlob(JSON.stringify(conteudo)).getBytes(),
@@ -226,7 +274,7 @@ const executarEtapasOk = (config, indice, inicial, conteudo, arquivo, instante) 
     marcar('valores', {});
   }
   if (!feita('fila')) {
-    if (registro.versao === 1) criarRodadaOk(config, indice, registro, instante);
+    criarRodadaOk(config, indice, registro, instante);
     marcar('fila', {});
   }
   registro = gravarCiclo(config, {
@@ -248,7 +296,7 @@ const acaoPublicarRelatorio = (dados, contexto) => {
   const area = areaPermitida(sessao, dados.area);
   const relatorio = normalizarRelatorioRecebido(dados.relatorio, area, config);
   if (dados.hash !== hashRelatorio(relatorio)) throw new ErroPortal(CODIGOS_ERRO.CONFERENCIA_MUDOU, 'hash diferente do conferido');
-  const arquivo = lerArquivoPlanilha(dados.arquivo);
+  const arquivos = lerArquivosRelatorio(dados);
   const instanteCiclo = instanteDoCiclo(config, contexto.instante);
   const logOk = (status) => registrarLogGestao(config, {
     tipo: 'OK', gestor: sessao.nome, area, status, cpf: sessao.cpf, cid: contexto.cid, instante: contexto.instante,
@@ -301,7 +349,7 @@ const acaoPublicarRelatorio = (dados, contexto) => {
         linha: 0,
       });
     }
-    const final = executarEtapasOk(config, indice, registro, conteudo, arquivo, contexto.instante);
+    const final = executarEtapasOk(config, indice, registro, conteudo, arquivos, contexto.instante);
     logOk(status);
     const publicado = cicloDaArea(config, area, instanteCiclo, new Map([[final.chave, final]]));
     return { publicado: true, versao: final.versao, ciclo: cicloPublico(publicado) };

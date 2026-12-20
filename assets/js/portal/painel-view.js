@@ -1,6 +1,7 @@
 /**
  * @file Painel do profissional (spec §6 e §8.2): situação da área escolhida, upload no topo
- * e, abaixo, valor final, ajustes com justificativa e o detalhe (dias no v1; plantões no Pega Plantão).
+ * e, abaixo, valor final, ajustes com justificativa e o detalhe (dias no v1/v2; plantões no Pega Plantão;
+ * resumo no v3).
  * Todo texto vindo de planilha entra por `textContent` (via createEl).
  */
 
@@ -50,23 +51,49 @@ import { formatarInstante, situacaoDaArea } from './situacao.js';
  */
 
 /**
+ * Colunas e células por tipo de detalhe: dias (v1/v2), plantões (Pega Plantão), resumo (v3).
+ * `num`: índice da primeira coluna alinhada à direita.
+ */
+/** @type {Readonly<Record<string, {cab: string[], num: number, celulas: (l: Record<string, any>) => string[]}>>} */
+const COLUNAS_DETALHE = Object.freeze({
+  plantoes: {
+    cab: ['Tipo', 'Início', 'Fim', 'Duração', 'Valor'],
+    num: 2,
+    celulas: (l) => [l.tipo, l.inicio, l.fim, l.duracao, formatMoney(l.valorCentavos)],
+  },
+  dias: {
+    cab: ['Data', 'Dia', 'Horas', 'R$/hora', 'Valor'],
+    num: 2,
+    celulas: (l) => [String(l.data).split('-').reverse().join('/'), l.diaSemana, String(l.horas).replace('.', ','),
+      formatMoney(l.valorHoraCentavos), formatMoney(l.valorCentavos)],
+  },
+  resumo: {
+    cab: ['Horas pagas', 'Valor das horas', 'Marketplace', 'Atendimentos'],
+    num: 0,
+    celulas: (l) => [String(l.horas).replace('.', ','), formatMoney(l.valorHorasCentavos),
+      formatMoney(l.valorMarketplaceCentavos), String(l.atendimentos)],
+  },
+});
+
+/** Título do bloco recolhível por tipo de detalhe. */
+const TITULO_DETALHE = Object.freeze({
+  plantoes: (n) => `Plantões (${n})`,
+  dias: () => 'Dias da vigência',
+  resumo: () => 'Resumo da vigência',
+});
+
+/**
  * Tabela do detalhe.
  * @param {{tipo: string, linhas: Array<Record<string, any>>}} detalhe
  * @returns {HTMLElement}
  */
 const tabelaDetalhe = (detalhe) => {
-  const plantao = detalhe.tipo === 'plantoes';
-  const cab = plantao ? ['Tipo', 'Início', 'Fim', 'Duração', 'Valor'] : ['Data', 'Dia', 'Horas', 'R$/hora', 'Valor'];
-  const linhas = detalhe.linhas.map((l) => {
-    const celulas = plantao
-      ? [l.tipo, l.inicio, l.fim, l.duracao, formatMoney(l.valorCentavos)]
-      : [String(l.data).split('-').reverse().join('/'), l.diaSemana, String(l.horas).replace('.', ','),
-        formatMoney(l.valorHoraCentavos), formatMoney(l.valorCentavos)];
-    return createEl('tr', {
-      className: l.destaque ? 'linha-destaque' : '',
-      children: celulas.map((t, i) => createEl('td', { className: i >= 2 ? 'num' : '', text: String(t ?? '') })),
-    });
-  });
+  const cols = COLUNAS_DETALHE[detalhe.tipo] ?? COLUNAS_DETALHE.dias;
+  const { cab } = cols;
+  const linhas = detalhe.linhas.map((l) => createEl('tr', {
+    className: l.destaque ? 'linha-destaque' : '',
+    children: cols.celulas(l).map((t, i) => createEl('td', { className: i >= cols.num ? 'num' : '', text: String(t ?? '') })),
+  }));
   return createEl('div', {
     className: 'tabela-rolagem',
     children: [createEl('table', {
@@ -74,7 +101,7 @@ const tabelaDetalhe = (detalhe) => {
       children: [
         createEl('thead', {
           children: [createEl('tr', {
-            children: cab.map((t, i) => createEl('th', { className: i >= 2 ? 'num' : '', text: t })),
+            children: cab.map((t, i) => createEl('th', { className: i >= cols.num ? 'num' : '', text: t })),
           })],
         }),
         createEl('tbody', { children: linhas }),
@@ -106,9 +133,7 @@ const blocoValores = (v) => {
       createEl('details', {
         className: 'detalhe',
         children: [
-          createEl('summary', {
-            text: v.detalhe.tipo === 'plantoes' ? `Plantões (${v.detalhe.linhas.length})` : 'Dias da vigência',
-          }),
+          createEl('summary', { text: (TITULO_DETALHE[v.detalhe.tipo] ?? TITULO_DETALHE.dias)(v.detalhe.linhas.length) }),
           tabelaDetalhe(v.detalhe),
         ],
       }),

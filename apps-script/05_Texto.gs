@@ -33,14 +33,14 @@ const normalizarNomeComparacao = (valor) => normalizarEspacos(valor)
 
 /**
  * Neutraliza texto vindo de fora antes de ir para uma célula: valores que começam
- * com `= + - @` (fórmula/injeção) ganham apóstrofo e ficam como texto.
+ * com `= + - @`, tab ou CR (fórmula/injeção) ganham apóstrofo e ficam como texto.
  * Números e datas passam intactos.
  * @param {unknown} valor
  * @returns {unknown}
  */
 const celulaSegura = (valor) => {
   if (typeof valor !== 'string') return valor;
-  return /^[=+\-@]/.test(valor) ? `'${valor}` : valor;
+  return /^[=+\-@\t\r]/.test(valor) ? `'${valor}` : valor;
 };
 
 /**

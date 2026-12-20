@@ -86,7 +86,14 @@ const responderJson = (resposta) => ContentService
  * @typedef {Object} RegistroAcao
  * @property {Acao} executar
  * @property {string|null} sessao Um de REQUISITOS_SESSAO, ou `null` (ação pública).
+ * @property {boolean} [limitada] Ação que só grava log: no máximo LIMITE_LOG.MAXIMO por sessão
+ *   em LIMITE_LOG.JANELA_S (contém quem tente encher a planilha de logs).
  */
+
+/**
+ * @readonly
+ */
+const LIMITE_LOG = Object.freeze({ MAXIMO: 30, JANELA_S: 600, PREFIXO: 'lim:' });
 
 /**
  * Registro de ações. Montado na chamada (não no carregamento) para enxergar
@@ -105,11 +112,11 @@ const obterAcoes = () => Object.freeze({
   'pacote.obter': { executar: acaoObterPacote, sessao: null },
   'prof.painel': { executar: acaoPainelProfissional, sessao: REQUISITOS_SESSAO.QUALQUER },
   'prof.nf': { executar: acaoEnviarNf, sessao: REQUISITOS_SESSAO.PROF },
-  'prof.registrarRecusa': { executar: acaoRegistrarRecusaNf, sessao: REQUISITOS_SESSAO.PROF },
-  'sistema.registrarFalha': { executar: acaoRegistrarFalhaNavegador, sessao: REQUISITOS_SESSAO.QUALQUER },
+  'prof.registrarRecusa': { executar: acaoRegistrarRecusaNf, sessao: REQUISITOS_SESSAO.PROF, limitada: true },
+  'sistema.registrarFalha': { executar: acaoRegistrarFalhaNavegador, sessao: REQUISITOS_SESSAO.QUALQUER, limitada: true },
   'gestao.conferir': { executar: acaoConferirRelatorio, sessao: REQUISITOS_SESSAO.GESTAO },
   'gestao.ok': { executar: acaoPublicarRelatorio, sessao: REQUISITOS_SESSAO.GESTAO },
-  'gestao.registrarUpload': { executar: acaoRegistrarUploadPlanilha, sessao: REQUISITOS_SESSAO.GESTAO },
+  'gestao.registrarUpload': { executar: acaoRegistrarUploadPlanilha, sessao: REQUISITOS_SESSAO.GESTAO, limitada: true },
 });
 
 /**
@@ -196,6 +203,9 @@ const tratarRequisicao = (e) => {
     const registro = acoes[requisicao.acao];
     const base = { cid: requisicao.cid, instante, token: requisicao.sessao };
     const autenticado = registro.sessao === null ? {} : exigirSessao(registro.sessao, requisicao.sessao, instante);
+    if (registro.limitada && !consumirLimite(`${LIMITE_LOG.PREFIXO}${requisicao.sessao}`, LIMITE_LOG.MAXIMO, LIMITE_LOG.JANELA_S)) {
+      throw new ErroPortal(CODIGOS_ERRO.LIMITE_REGISTROS, `limite de registros da sessão (${requisicao.acao})`);
+    }
     const dados = registro.executar(requisicao.dados, { ...base, ...autenticado });
     logTecnico('info', 'http', 'ação concluída', { ...contexto, ms: Date.now() - instante });
     return { ok: true, codigo: 'OK', dados };

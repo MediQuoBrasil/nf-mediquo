@@ -77,3 +77,19 @@ const cacheRemover = (chaves) => {
   chaves.forEach(validarChaveCache);
   if (chaves.length > 0) CacheService.getScriptCache().removeAll(chaves);
 };
+
+/**
+ * Contador por janela de tempo (limite de registros por sessão). Aproximado: leitura e escrita
+ * não são atômicas, o que basta para conter abuso (o pior caso deixa passar poucos a mais).
+ * Escopo Script; TTL = janela; invalidação: expira sozinho. `null` no get = janela nova.
+ * @param {string} chave    Sem dado pessoal.
+ * @param {number} maximo   Chamadas permitidas na janela.
+ * @param {number} janelaS  Segundos (1–21600).
+ * @returns {boolean} true se ainda cabe (e conta esta chamada).
+ */
+const consumirLimite = (chave, maximo, janelaS) => {
+  const atual = Number(cacheLerJson(chave)) || 0;
+  if (atual >= maximo) return false;
+  cacheGravarJson(chave, atual + 1, janelaS);
+  return true;
+};

@@ -27,7 +27,7 @@ Diagnóstico: acrescente `?debug=1` à URL para logs detalhados no console (dado
 
 **Como configurar: ver [`CONFIGURACAO.md`](CONFIGURACAO.md).**
 
-Especificação: `docs/fase1-proposta-portal-financeiro.md` (projeto "Verificador NF"), implementada em incrementos (seção 17). Estado: **incrementos 0 a 8** (conferência e OK, painel por situação, envio da NF com as 5 frentes, quarentena/trava/cancelada, PDFs individuais, fila do AgendaZap e e-mails), com **modo teste**. Faltam o 9 (casos de borda) e o 10 (modelos v2/v3 e ajustes manuais).
+Especificação: `docs/fase1-proposta-portal-financeiro.md` (projeto "Verificador NF"), implementada em incrementos (seção 17). Estado: **incrementos 0 a 10, completos** (conferência e OK, painel por situação, envio da NF com as 5 frentes, quarentena/trava/cancelada, PDFs individuais, fila do AgendaZap, e-mails, casos de borda, modelos v2/v3 da agenda e ajustes manuais), com **modo teste**.
 
 ```
 apps-script/                 Backend (Web App + Sheets/Drive/AgendaZap/e-mail). Arquivos .gs colados no projeto
@@ -37,7 +37,7 @@ assets/js/config/portal.js   Configuração pública (URL /exec do Web App). Sem
 assets/js/portal/            Profissional: login, "Quem está acessando?", painel, envio da NF. Entrada: app-profissional.js.
 assets/js/portal/pacote/     Pacote cifrado no IndexedDB (login e painel sem esperar o servidor).
 assets/js/gestao/            Gestão: área, relatório (conferência e OK), desbloqueio. Entrada: app-gestao.js.
-assets/js/relatorio/         Leitor de .xlsx sem biblioteca e adaptadores (v1, Pega Plantão).
+assets/js/relatorio/         Leitores de .xlsx e .csv sem biblioteca, adaptadores (v1, Pega Plantão, v2, v3) e ajustes manuais.
 assets/js/validation/        5 frentes da NF (as 4 do verificador + valor), metadados, NFS-e e cancelada.
 index.html · gestao/index.html  Páginas do profissional e da gestão.
 ```

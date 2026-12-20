@@ -255,6 +255,11 @@ const testesHttp = () => {
  * @returns {ResultadoCaso[]}
  */
 const testesInfra = () => rodarSuite('Cache e Lock', [
+  ['Limite por janela conta e barra', () => {
+    const chave = `lim:teste-${Utilities.getUuid()}`;
+    afirmarIgual([1, 2, 3].map(() => consumirLimite(chave, 2, 60)).join(','), 'true,true,false', 'limite');
+    cacheRemover([chave]);
+  }],
   ['Cache grava, lê e remove JSON', () => {
     const chave = `teste:${Utilities.getUuid()}`;
     afirmarIgual(cacheGravarJson(chave, { a: 1 }, 60), true, 'gravou');
@@ -657,10 +662,11 @@ const testesRegrasPortal = () => rodarSuite('Regras do portal', [
     afirmarIgual(rodadasVencidas(config, marcos, ok, instanteSp(2026, 12, 22, 11)).length, 0, 'dia do OK');
     afirmarIgual(rodadasVencidas(config, marcos, ok, instanteSp(2026, 12, 23, 7, 59)).length, 0, 'antes das 8h');
     afirmarIgual(rodadasVencidas(config, marcos, ok, instanteSp(2026, 12, 23, 8)).map((r) => r.rodada).join(), 'DIARIO-2026-12-23', 'diária');
+    afirmarIgual(rodadasVencidas(config, marcos, ok, instanteSp(2026, 12, 26, 9)).map((r) => r.rodada).join(), 'DIARIO-2026-12-26', 'prazo, 9h');
     afirmarIgual(
       rodadasVencidas(config, marcos, ok, instanteSp(2026, 12, 26, 16, 5)).map((r) => r.rodada).join(),
-      'DIARIO-2026-12-26,CRITICO-2026-12-26T12:00,CRITICO-2026-12-26T16:00',
-      'dia do prazo',
+      'CRITICO-2026-12-26T16:00',
+      'dia do prazo: só o último crítico vencido',
     );
     afirmarIgual(rodadasVencidas(config, marcos, ok, instanteSp(2026, 12, 26, 18, 1)).length, 0, 'depois do prazo');
   }],
@@ -670,6 +676,261 @@ const testesRegrasPortal = () => rodarSuite('Regras do portal', [
     'partes',
   )],
 ]);
+
+/* ───────────────────────── Casos de borda (incremento 9) ───────────────────────── */
+
+/**
+ * Estado-base do envio: ciclo aberto, valor 3.330,00, nada travado, nada aceito.
+ * @param {Partial<EstadoEnvioNf>} [troca]
+ * @returns {EstadoEnvioNf}
+ */
+const estadoEnvio = (troca = {}) => ({
+  travado: false, estadoCiclo: ESTADOS_CICLO.ABERTO, publicado: true, valorCentavos: 333000, jaAceita: false, repetida: false, ...troca,
+});
+
+/** Envio de uma NF aceita validada contra 3.330,00. */
+const ENVIO_OK = Object.freeze({ veredito: 'ACEITA', valorEsperadoCentavos: 333000 });
+
+/**
+ * Seção 16 do pedido: cortes de horário, uploads simultâneos, várias frentes, saída do relatório,
+ * gatilho atrasado, mudança de config no meio do ciclo e virada de ano. Tudo puro.
+ * @returns {ResultadoCaso[]}
+ */
+const testesCasosDeBorda = () => {
+  const cfg = normalizarConfigCronograma(PARAMS_TESTE_21_20);
+  const dez = calcularCicloDoMes(cfg, 2026, 12);
+  const okEm = instanteSp(2026, 12, 22, 10);
+  const janela = (instante) => decidirEnvioNf(ENVIO_OK, estadoEnvio({ estadoCiclo: estadoDoCiclo(dez, instante, okEm) }));
+  const fila = { fila: { inicioDiario: { hora: 8, minuto: 0 }, criticoHorarios: [{ hora: 12, minuto: 0 }, { hora: 16, minuto: 0 }] } };
+  const rodadas = (marcos, ok, instante) => rodadasVencidas(fila, marcos, ok, instante).map((r) => r.rodada).join();
+  return rodarSuite('Casos de borda', [
+    ['Recebida 18:00:00 e 18:00:59 → no prazo; 18:01 → atraso', () => {
+      afirmarIgual(janela(instanteSp(2026, 12, 26, 18, 0, 0)).janela, 'NO_PRAZO', '18:00:00');
+      afirmarIgual(janela(instanteSp(2026, 12, 26, 18, 0, 59, 999)).janela, 'NO_PRAZO', '18:00:59');
+      afirmarIgual(janela(instanteSp(2026, 12, 26, 18, 1, 0)).janela, 'ATRASO', '18:01');
+    }],
+    ['Iniciada em atraso e recebida depois das 23:50 → recusa sem travar', () => {
+      afirmarIgual(janela(instanteSp(2026, 12, 31, 23, 50, 59)).janela, 'ATRASO', '23:50:59');
+      const d = janela(instanteSp(2026, 12, 31, 23, 51, 0));
+      afirmarIgual(`${d.gravar}|${d.codigo}`, `false|${CODIGOS_ERRO.NF_FORA_DO_PRAZO}`, '23:51');
+    }],
+    ['Dois envios simultâneos: o segundo vira "NF já recebida"', () => {
+      const d = decidirEnvioNf(ENVIO_OK, estadoEnvio({ jaAceita: true }));
+      afirmarIgual(`${d.codigo}|${d.resultado}`, `${CODIGOS_ERRO.NF_JA_RECEBIDA}|${RESULTADOS_UPLOAD.JA_RECEBIDA}`, 'segundo');
+      afirmarIgual(
+        decidirEnvioNf({ veredito: 'QUARENTENA', valorEsperadoCentavos: 333000 }, estadoEnvio({ jaAceita: true })).codigo,
+        CODIGOS_ERRO.NF_JA_RECEBIDA,
+        'segundo com erro não trava',
+      );
+    }],
+    ['Várias frentes: ordem fixa e todas no log', () => {
+      const envio = lerEnvioNf({
+        veredito: 'QUARENTENA',
+        frentes: ['Valor', 'Competência', 'Inventada'],
+        metadados: {},
+        arquivo: { nome: 'a.pdf', base64: 'JVBERi0xLjQ=' },
+      });
+      afirmarIgual(envio.frentes.join(','), 'Competência,Valor', 'frentes');
+      afirmarIgual(`Falha - ${joinPtBr(envio.frentes)}`, 'Falha - Competência e Valor', 'log');
+      afirmarIgual(joinPtBr(['Tomador', 'Impostos', 'ISS']), 'Tomador, Impostos e ISS', 'três');
+    }],
+    ['Valor mudou no reenvio da planilha → recusa sem travar', () => {
+      afirmarIgual(decidirEnvioNf(ENVIO_OK, estadoEnvio({ valorCentavos: 336000 })).codigo, CODIGOS_ERRO.VALOR_MUDOU, 'valor novo');
+      const semValorInformado = decidirEnvioNf({ veredito: 'ACEITA', valorEsperadoCentavos: null }, estadoEnvio());
+      afirmarIgual(semValorInformado.codigo, CODIGOS_ERRO.VALOR_MUDOU, 'sem valor informado');
+    }],
+    ['Saiu do relatório após reenvio → sem valor', () => {
+      afirmarIgual(decidirEnvioNf(ENVIO_OK, estadoEnvio({ valorCentavos: null })).resultado, RESULTADOS_UPLOAD.SEM_VALOR, 'fora');
+      afirmarIgual(decidirEnvioNf(ENVIO_OK, estadoEnvio({ valorCentavos: 0 })).codigo, CODIGOS_ERRO.NF_SEM_VALOR, 'zero');
+      afirmarIgual(
+        [...cpfsNovosOuAlterados(
+          new Map([['1', { cpf: '1', valorFinalCentavos: 100 }], ['2', { cpf: '2', valorFinalCentavos: 200 }]]),
+          new Map([
+            ['1', { cpf: '1', valorFinalCentavos: 100 }], ['3', { cpf: '3', valorFinalCentavos: 50 }],
+            ['2', { cpf: '2', valorFinalCentavos: 250 }],
+          ]),
+        )].sort().join(','),
+        '2,3',
+        'rodada do reenvio',
+      );
+    }],
+    ['NF repetida, trava e cancelada', () => {
+      afirmarIgual(decidirEnvioNf(ENVIO_OK, estadoEnvio({ repetida: true })).codigo, CODIGOS_ERRO.NF_REPETIDA, 'repetida');
+      afirmarIgual(decidirEnvioNf(ENVIO_OK, estadoEnvio({ travado: true })).codigo, CODIGOS_ERRO.NF_TRAVADA, 'travado');
+      const cancelada = { veredito: 'CANCELADA', valorEsperadoCentavos: null };
+      const comCicloFechado = decidirEnvioNf(cancelada, estadoEnvio({ travado: true, estadoCiclo: ESTADOS_CICLO.FECHADO }));
+      afirmarIgual(comCicloFechado.gravar, true, 'cancelada com ciclo fechado');
+      afirmarIgual(decidirEnvioNf(cancelada, estadoEnvio()).codigo, CODIGOS_ERRO.NF_NAO_TRAVADA, 'cancelada sem trava');
+    }],
+    ['Gatilho atrasado: só a rodada mais recente, nada depois do prazo', () => {
+      afirmarIgual(rodadas(dez, okEm, instanteSp(2026, 12, 26, 12, 30)), 'CRITICO-2026-12-26T12:00', '12:30');
+      afirmarIgual(rodadas(dez, okEm, instanteSp(2026, 12, 26, 18, 0, 59)), 'CRITICO-2026-12-26T16:00', '18:00:59');
+      afirmarIgual(rodadasVencidas(fila, dez, okEm, instanteSp(2026, 12, 27, 9)).length, 0, 'dia seguinte ao prazo');
+    }],
+    ['Mudança de config no meio do ciclo: horários da fila congelados no OK', () => {
+      const congelados = { ...dez, fila: { inicioDiario: { hora: 9, minuto: 0 }, criticoHorarios: [{ hora: 13, minuto: 0 }] } };
+      afirmarIgual(rodadas(congelados, okEm, instanteSp(2026, 12, 26, 12, 30)), 'DIARIO-2026-12-26', '12:30');
+      afirmarIgual(rodadas(congelados, okEm, instanteSp(2026, 12, 26, 13, 1)), 'CRITICO-2026-12-26T13:00', '13:01');
+      afirmarIgual(rodadasVencidas(fila, congelados, okEm, instanteSp(2026, 12, 23, 8, 30)).length, 0, 'diária às 9h');
+    }],
+    ['Mudança de modelo de cronograma no meio do ciclo: o ciclo publicado continua', () => {
+      const fechado = normalizarConfigCronograma({
+        ...PARAMS_TESTE_21_20, 'cronograma.modelo': 'mes_fechado', 'cronograma.pagamento_dia': '15',
+      });
+      const config = { cronograma: fechado, teste: { ativo: false, deslocamentoDias: 0 } };
+      const registro = {
+        chave: '2026-12|Psicologia', area: 'Psicologia', marcos: dez, publicacao: PUBLICACAO.PUBLICADO, okEm, versao: 1,
+      };
+      const c = cicloDaArea(config, 'Psicologia', instanteSp(2026, 12, 23, 10), new Map([[registro.chave, registro]]));
+      afirmarIgual(`${c.chave}|${c.estado}`, '2026-12|Psicologia|ABERTO', 'continua Dezembro');
+      const depois = cicloDaArea(config, 'Psicologia', instanteSp(2027, 1, 2, 10), new Map([[registro.chave, registro]]));
+      afirmarIgual(depois.chave, '2026-12|Psicologia', 'janela de Novembro (mês fechado) ainda aberta, Dezembro já fechou');
+    }],
+    ['Virada de ano: vigência 21/12 a 20/01, rodadas em janeiro', () => {
+      const jan = calcularCicloDoMes(cfg, 2027, 1);
+      afirmarIgual(`${formatarDataCivil(jan.vigenciaInicio)}-${formatarDataCivil(jan.vigenciaFim)}`, '21/12/2026-20/01/2027', 'vigência');
+      const ok = instanteSp(2027, 1, 22, 10);
+      afirmarIgual(rodadasVencidas(fila, jan, ok, instanteSp(2027, 1, 23, 8)).map((r) => r.rodada).join(), 'DIARIO-2027-01-23', 'diária');
+      afirmarIgual(rodadas(jan, ok, instanteSp(2027, 1, 26, 16)), 'CRITICO-2027-01-26T16:00', 'crítico');
+    }],
+    ['Célula com tab ou CR vira texto', () => {
+      afirmarIgual(celulaSegura('\t=1'), "'\t=1", 'tab');
+      afirmarIgual(celulaSegura('Ana'), 'Ana', 'normal');
+    }],
+  ]);
+};
+
+/* ───────────────────────── Modelos v2/v3 e ajustes (incremento 10) ───────────────────────── */
+
+/**
+ * Relatório mínimo de um modelo, com um profissional.
+ * @param {string} modelo
+ * @param {Record<string, unknown>} profissional
+ * @returns {Record<string, unknown>}
+ */
+const relatorioTeste = (modelo, profissional) => ({
+  modelo,
+  area: 'Psicologia',
+  vigenciaInicio: '2026-11-21',
+  vigenciaFim: '2026-12-20',
+  geradoEm: '',
+  profissionais: [profissional],
+  totalGeralCentavos: profissional.valorFinalCentavos,
+  avisos: [],
+});
+
+/**
+ * @param {string} modelo
+ * @param {boolean} ajusteManual
+ * @returns {Record<string, unknown>}
+ */
+const configModeloTeste = (modelo, ajusteManual) => ({ areas: { Psicologia: { modeloRelatorio: modelo, ajusteManual } } });
+
+/**
+ * Conferência do v2/v3 no servidor, ajustes manuais e arquivos do OK.
+ * @returns {ResultadoCaso[]}
+ */
+const testesModelosV2V3 = () => {
+  const resumo = {
+    nomeNoRelatorio: 'Alicia Rodrigues',
+    detalhe: {
+      tipo: 'resumo',
+      linhas: [{
+        horas: 10.5, valorHorasCentavos: 31500, valorMarketplaceCentavos: 0, atendimentos: 0, faltas: 0,
+      }],
+    },
+    totalCentavos: 31500,
+    ajustes: [{ sinal: 1, valorCentavos: 5000, justificativa: 'Palestra' }],
+    justificativas: { adicoes: [], subtracoes: [] },
+    valorFinalCentavos: 36500,
+  };
+  const dias = {
+    ...resumo,
+    detalhe: {
+      tipo: 'dias',
+      linhas: [{
+        data: '2026-12-16', diaSemana: 'Qua', horas: 3, valorHoraCentavos: 3000, valorCentavos: 9000, destaque: false,
+      }],
+    },
+  };
+  const relancar = (modelo, ajuste, p) => () => normalizarRelatorioRecebido(
+    relatorioTeste(modelo, p),
+    'Psicologia',
+    configModeloTeste(modelo, ajuste),
+  );
+  const ehRelatorioInvalido = (erro) => erro instanceof ErroPortal && erro.codigo === CODIGOS_ERRO.RELATORIO_INVALIDO;
+  return rodarSuite('Modelos v2/v3 e ajustes', [
+    ['v3: resumo + ajuste com justificativa', () => {
+      const r = relancar('v3_so_geral', true, resumo)();
+      const [p] = r.profissionais;
+      afirmarIgual(`${p.detalhe.tipo}|${p.valorFinalCentavos}|${r.totalGeralCentavos}`, 'resumo|36500|36500', 'v3');
+    }],
+    ['v2: dias + ajuste', () => {
+      const r = relancar('v2_geral_mais_individual', true, dias)();
+      afirmarIgual(r.profissionais[0].detalhe.linhas.length, 1, 'v2');
+    }],
+    ['Ajuste com a área desligada → recusa', () => afirmarLanca(relancar('v3_so_geral', false, resumo), ehRelatorioInvalido, 'desligado')],
+    ['Ajuste sem justificativa → recusa', () => afirmarLanca(
+      relancar('v3_so_geral', true, { ...resumo, ajustes: [{ sinal: 1, valorCentavos: 5000, justificativa: '  ' }] }),
+      ehRelatorioInvalido,
+      'sem justificativa',
+    )],
+    ['Final ≠ total ± ajustes → recusa', () => afirmarLanca(
+      relancar('v2_geral_mais_individual', true, { ...dias, valorFinalCentavos: 40000 }),
+      ehRelatorioInvalido,
+      'final',
+    )],
+    ['Pega Plantão: ajuste opcional da Clínica geral (D14)', () => {
+      const plantao = {
+        ...resumo,
+        detalhe: {
+          tipo: 'plantoes',
+          linhas: [{
+            tipo: 'Normal',
+            inicio: '',
+            fim: '',
+            entrada: '',
+            saida: '',
+            obsProfissional: '',
+            obsInterna: '',
+            duracao: '03:00',
+            duracaoConsiderada: '03:00',
+            valorCentavos: 31500,
+            valorConsideradoCentavos: 31500,
+          }],
+        },
+      };
+      afirmarIgual(relancar('pega_plantao', true, plantao)().profissionais[0].valorFinalCentavos, 36500, 'com ajuste');
+      afirmarLanca(relancar('pega_plantao', false, plantao), ehRelatorioInvalido, 'desligado');
+    }],
+    ['Resumo com duas linhas → recusa', () => afirmarLanca(
+      relancar('v3_so_geral', true, {
+        ...resumo, detalhe: { tipo: 'resumo', linhas: [resumo.detalhe.linhas[0], resumo.detalhe.linhas[0]] },
+      }),
+      ehRelatorioInvalido,
+      'duas linhas',
+    )],
+    ['Vínculo v2/v3 pelo nome curto da agenda', () => {
+      const pessoas = [
+        { cpf: '1', nome: 'Alícia Rodrigues dos Santos' }, { cpf: '2', nome: 'Ana Clara Ferreira Vieira' },
+        { cpf: '3', nome: 'Ana Paula Santos de Andrade' },
+      ];
+      afirmarIgual(
+        vincularNomes(['Alicia Rodrigues', 'Ana Clara Vieira', 'Ana'], 'Psicologia', 'v2_geral_mais_individual', pessoas, []).join(','),
+        '1,2,',
+        'v2',
+      );
+    }],
+    ['Arquivos do OK: csv aceito, outros recusados', () => {
+      const csv = Utilities.base64Encode(Utilities.newBlob('professionalId;total\n1;2\n').getBytes());
+      const r = lerArquivosRelatorio({ arquivo: { nome: 'geral.csv', base64: csv }, anexos: [{ nome: 'x.csv', base64: csv }] });
+      afirmarIgual(`${r.principal.mime}|${r.anexos.length}`, 'text/csv|1', 'csv');
+      const ehArquivoInvalido = (erro) => erro instanceof ErroPortal && erro.codigo === CODIGOS_ERRO.ARQUIVO_INVALIDO;
+      afirmarLanca(() => lerArquivosRelatorio({ arquivo: { nome: 'geral.txt', base64: csv } }), ehArquivoInvalido, 'txt');
+      afirmarLanca(() => lerArquivosRelatorio({ arquivo: { nome: 'geral.xlsx', base64: csv } }), ehArquivoInvalido, 'xlsx sem ZIP');
+    }],
+  ]);
+};
 
 /* ───────────────────────── Entrada ───────────────────────── */
 
@@ -690,6 +951,8 @@ function testarTudo() {
     ...testesBloqueioPlanilha(),
     ...testesCripto(),
     ...testesRegrasPortal(),
+    ...testesCasosDeBorda(),
+    ...testesModelosV2V3(),
   ];
   const falhas = resultados.filter((r) => !r.ok);
   falhas.forEach((f) => console.error(`❌ [${f.suite}] ${f.caso} → ${f.erro}`));

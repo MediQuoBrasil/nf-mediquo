@@ -15,6 +15,7 @@ import criarAreaPicker from './area-picker.js';
 import criarDesbloqueioView from './desbloqueio-view.js';
 import criarRelatorioView from './relatorio-view.js';
 import lerRelatorio from '../relatorio/relatorio-tipos.js';
+import { aceitaAjusteManual, aplicarAjustes } from '../relatorio/ajustes.js';
 import { ErroPlanilha } from '../relatorio/xlsx-reader.js';
 import { byId } from '../ui/dom.js';
 import showToast from '../ui/toast.js';
@@ -24,9 +25,25 @@ import showToast from '../ui/toast.js';
  * @typedef {import('../portal/api-client.js').RespostaApi} RespostaApi
  * @typedef {import('./desbloqueio-view.js').Bloqueado} Bloqueado
  * @typedef {import('../relatorio/relatorio-tipos.js').RelatorioNormalizado} RelatorioNormalizado
+ * @typedef {import('../relatorio/relatorio-tipos.js').AjusteRelatorio} AjusteRelatorio
+ */
+
+/**
+ * Relatório conferido: o lido do arquivo (`base`), os ajustes manuais e o que foi conferido por
+ * último no servidor (`relatorio` + `hash`). O OK manda exatamente `relatorio` + `hash`.
+ * @typedef {Object} Conferido
+ * @property {RelatorioNormalizado} base
+ * @property {Map<string, AjusteRelatorio[]>} ajustes
+ * @property {RelatorioNormalizado|null} relatorio
+ * @property {string} hash
+ * @property {{nome: string, buffer: ArrayBuffer}} principal
+ * @property {Array<{nome: string, buffer: ArrayBuffer}>} anexos  Individuais do v2.
  */
 
 const CODIGOS_SEM_SESSAO = Object.freeze(['SESSAO_INVALIDA', 'PROIBIDO']);
+
+/** Soma máxima dos arquivos do relatório no OK (a mesma do servidor, 24_Publicacao.gs). */
+const MAX_BYTES_RELATORIO = 5 * 1024 * 1024;
 const CODIGOS_CREDENCIAL = Object.freeze(['CREDENCIAL_INVALIDA', 'BLOQUEADO']);
 
 /**
@@ -58,7 +75,7 @@ const iniciar = () => {
   let gestor = null;
   /** @type {Record<string, {modeloRelatorio: string, ajusteManual: boolean}>} */
   let areasConfig = {};
-  /** @type {{relatorio: RelatorioNormalizado, hash: string, nome: string, buffer: ArrayBuffer}|null} */
+  /** @type {Conferido|null} */
   let conferido = null;
 
   const sessao = async () => (await (token ?? Promise.resolve(tokenStore.ler()))) || tokenStore.ler();
@@ -154,46 +171,94 @@ const iniciar = () => {
     }
   });
 
-  relatorio.aoEscolher(async (arquivo) => {
-    const area = areas.areaAtual();
-    alerta.limpar();
-    conferido = null;
+  /**
+   * Confere no servidor o relatório com os ajustes atuais e mostra a conferência.
+   * @param {string} area
+   * @returns {Promise<void>}
+   */
+  const conferir = async (area) => {
+    if (!conferido) return;
+    const atual = conferido;
+    const enviado = aplicarAjustes(atual.base, atual.ajustes);
+    atual.relatorio = null;
     relatorio.ocupado(true);
+    relatorio.status('Conferindo com o cadastro…');
     try {
-      relatorio.status('Lendo a planilha…');
-      const buffer = await arquivo.arrayBuffer();
-      let lido;
-      try {
-        lido = await lerRelatorio(buffer, areasConfig[area]?.modeloRelatorio ?? '', area);
-      } catch (erro) {
-        const mensagem = erro instanceof ErroPlanilha ? erro.message : 'Não foi possível ler a planilha.';
-        relatorio.status(mensagem);
-        chamarApi('gestao.registrarUpload', { area, status: mensagem.slice(0, 150) }, { sessao: await sessao() }).catch(() => {});
-        return;
-      }
-      relatorio.status('Conferindo com o cadastro…');
-      const resposta = await chamarApi('gestao.conferir', { area, relatorio: lido }, { sessao: await sessao() });
+      const resposta = await chamarApi('gestao.conferir', { area, relatorio: enviado }, { sessao: await sessao() });
+      if (conferido !== atual) return;
+      relatorio.status('');
       if (!resposta.ok) {
-        relatorio.status('');
         tratarRecusa(resposta);
         return;
       }
       const c = /** @type {any} */ (resposta.dados);
-      conferido = {
-        relatorio: lido, hash: c.hash, nome: arquivo.name, buffer,
-      };
-      relatorio.status('');
-      relatorio.mostrarConferencia(c);
+      atual.relatorio = enviado;
+      atual.hash = c.hash;
+      const cfg = areasConfig[area];
+      relatorio.mostrarConferencia(c, aceitaAjusteManual(cfg?.modeloRelatorio ?? '', Boolean(cfg?.ajusteManual))
+        ? {
+          ajustes: atual.ajustes,
+          ocupado: false,
+          aoAdicionar: (nome, ajuste) => {
+            atual.ajustes.set(nome, [...(atual.ajustes.get(nome) ?? []), ajuste]);
+            conferir(area);
+          },
+          aoRemover: (nome, indice) => {
+            const lista = (atual.ajustes.get(nome) ?? []).filter((_a, i) => i !== indice);
+            if (lista.length) atual.ajustes.set(nome, lista); else atual.ajustes.delete(nome);
+            conferir(area);
+          },
+        }
+        : null);
     } catch (erro) {
       relatorio.status('');
       alerta.mostrar(mensagemDeFalha(erro));
     } finally {
       relatorio.ocupado(false);
     }
+  };
+
+  relatorio.aoEscolher(async (arquivos) => {
+    const area = areas.areaAtual();
+    alerta.limpar();
+    conferido = null;
+    relatorio.ocupado(true);
+    try {
+      relatorio.status('Lendo o relatório…');
+      const lidos = await Promise.all(arquivos.map(async (a) => ({ nome: a.name, buffer: await a.arrayBuffer() })));
+      if (lidos.reduce((acc, a) => acc + a.buffer.byteLength, 0) > MAX_BYTES_RELATORIO) {
+        relatorio.status('Os arquivos do relatório passam de 5 MB juntos.');
+        return;
+      }
+      let lido;
+      try {
+        lido = await lerRelatorio(lidos, areasConfig[area]?.modeloRelatorio ?? '', area, pacotes.atual()?.ciclos?.[area]);
+      } catch (erro) {
+        const mensagem = erro instanceof ErroPlanilha ? erro.message : 'Não foi possível ler o relatório.';
+        relatorio.status(mensagem);
+        chamarApi('gestao.registrarUpload', { area, status: mensagem.slice(0, 150) }, { sessao: await sessao() }).catch(() => {});
+        return;
+      }
+      conferido = {
+        base: lido.relatorio,
+        ajustes: new Map(),
+        relatorio: null,
+        hash: '',
+        principal: lidos.find((a) => a.nome === lido.principal),
+        anexos: lidos.filter((a) => a.nome !== lido.principal),
+      };
+    } catch (erro) {
+      relatorio.status('');
+      alerta.mostrar(mensagemDeFalha(erro));
+      return;
+    } finally {
+      relatorio.ocupado(false);
+    }
+    await conferir(area);
   });
 
   relatorio.aoPublicar(async (extras) => {
-    if (!conferido) return;
+    if (!conferido || !conferido.relatorio) return;
     alerta.limpar();
     relatorio.ocupado(true);
     relatorio.status('Publicando… (pode levar alguns segundos)');
@@ -202,7 +267,8 @@ const iniciar = () => {
         area: areas.areaAtual(),
         relatorio: conferido.relatorio,
         hash: conferido.hash,
-        arquivo: { nome: conferido.nome, base64: base64DeBuffer(conferido.buffer) },
+        arquivo: { nome: conferido.principal.nome, base64: base64DeBuffer(conferido.principal.buffer) },
+        anexos: conferido.anexos.map((a) => ({ nome: a.nome, base64: base64DeBuffer(a.buffer) })),
         ...extras,
       }, { sessao: await sessao() });
       relatorio.status('');

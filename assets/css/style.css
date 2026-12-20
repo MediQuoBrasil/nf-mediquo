@@ -916,3 +916,10 @@ body::before {
 #relatorioCiclo { margin-bottom: 1rem; }
 #okExtras { margin: 12px 0; }
 #okExtras textarea { width: 100%; resize: vertical; }
+
+/* Ajustes manuais na conferência (gestão) */
+.ajustes { margin-top: 16px; }
+.ajustes-form { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 0 0.75rem; margin-top: 10px; }
+.ajustes-lista { margin-top: 12px; }
+.ajuste-item { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+@media (max-width: 640px) { .ajustes-form { grid-template-columns: 1fr; } }

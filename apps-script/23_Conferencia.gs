@@ -4,9 +4,10 @@
  * O navegador lê a planilha (adaptador do modelo da área) e manda o relatório normalizado.
  * Aqui, sem confiar em nada do que chegou:
  *  1. a estrutura é refeita campo a campo (tipos, tamanhos, datas, centavos inteiros);
- *  2. as somas são conferidas (Pega Plantão: total = Σ coluna K; final = total ± ajustes;
- *     todos: total geral = Σ finais). No v1 os totais são os da planilha (E34/E35/E36)
- *     e divergências viram aviso, vindas do navegador;
+ *  2. as somas são conferidas (Pega Plantão: total = Σ coluna K; Pega Plantão, v2 e v3:
+ *     final = total ± ajustes manuais, com justificativa e só com `ajuste_manual` ligado;
+ *     todos: total geral = Σ finais). No v1 os totais são os da planilha (E34/E35/E36); no v2/v3,
+ *     o total do geral; divergências de recálculo viram aviso, vindas do navegador;
  *  3. cada nome do relatório é vinculado a um CPF do cadastro (regras de §9.5);
  *  4. os avisos e bloqueios são montados;
  *  5. o hash (SHA-256 do relatório refeito) amarra a conferência ao OK.
@@ -25,8 +26,13 @@ const LIMITES_RELATORIO = Object.freeze({
   CENTAVOS_MAX: 100000000000,
 });
 
-/** Tipo de detalhe esperado por modelo. */
-const DETALHE_DO_MODELO = Object.freeze({ v1_atual: 'dias', pega_plantao: 'plantoes' });
+/**
+ * Tipo de detalhe esperado por modelo: dias (v1 e individual do v2), plantões (Pega Plantão)
+ * e resumo (v3, só o geral: uma linha com horas e valores, sem dias).
+ */
+const DETALHE_DO_MODELO = Object.freeze({
+  v1_atual: 'dias', pega_plantao: 'plantoes', v2_geral_mais_individual: 'dias', v3_so_geral: 'resumo',
+});
 
 /**
  * @typedef {Object} ProfissionalRelatorio
@@ -147,6 +153,23 @@ const linhaPlantao = (l, rotulo) => ({
 });
 
 /**
+ * Linha do resumo do v3 (o geral de um profissional).
+ * @param {Record<string, unknown>} l
+ * @param {string} rotulo
+ * @returns {Record<string, unknown>}
+ */
+const linhaResumo = (l, rotulo) => ({
+  horas: numeroValido(l.horas, `${rotulo}.horas`),
+  valorHorasCentavos: centavosValidos(l.valorHorasCentavos, `${rotulo}.valorHoras`),
+  valorMarketplaceCentavos: centavosValidos(l.valorMarketplaceCentavos, `${rotulo}.valorMarketplace`),
+  atendimentos: numeroValido(l.atendimentos, `${rotulo}.atendimentos`),
+  faltas: numeroValido(l.faltas, `${rotulo}.faltas`),
+});
+
+/** Leitor de linha por tipo de detalhe. */
+const LEITORES_DETALHE = Object.freeze({ dias: linhaDia, plantoes: linhaPlantao, resumo: linhaResumo });
+
+/**
  * @param {unknown} lista
  * @returns {string[]}
  */
@@ -192,9 +215,11 @@ const profissionalValido = (p, i, modelo, ajusteManual) => {
   if (detalhe.tipo !== tipo || !Array.isArray(detalhe.linhas) || detalhe.linhas.length > LIMITES_RELATORIO.LINHAS_DETALHE) {
     throw relatorioInvalido(`${rotulo}: detalhe fora do modelo`);
   }
-  const linhas = detalhe.linhas.map((l, j) => (tipo === 'dias'
-    ? linhaDia(/** @type {Record<string, unknown>} */ (l || {}), `${rotulo}.dia[${j}]`)
-    : linhaPlantao(/** @type {Record<string, unknown>} */ (l || {}), `${rotulo}.plantao[${j}]`)));
+  if (tipo === 'resumo' && detalhe.linhas.length > 1) throw relatorioInvalido(`${rotulo}: resumo com mais de uma linha`);
+  const linhas = detalhe.linhas.map((l, j) => LEITORES_DETALHE[tipo](
+    /** @type {Record<string, unknown>} */ (l || {}),
+    `${rotulo}.${tipo}[${j}]`,
+  ));
   const totalCentavos = centavosValidos(p.totalCentavos, `${rotulo}.total`);
   const ajustes = ajustesValidos(p.ajustes, rotulo);
   const valorFinalCentavos = centavosValidos(p.valorFinalCentavos, `${rotulo}.final`);
@@ -206,8 +231,13 @@ const profissionalValido = (p, i, modelo, ajusteManual) => {
   if (modelo === 'pega_plantao') {
     const soma = linhas.reduce((acc, l) => acc + /** @type {number} */ (l.valorCentavos), 0);
     if (soma !== totalCentavos) throw relatorioInvalido(`${rotulo}: total ≠ soma da coluna Valor`);
+  }
+  if (modelo !== 'v1_atual') {
+    // Ajustes manuais (§9.3, §9.4, D14): só com a área ligada, sempre com justificativa, e o final fecha.
     if (!ajusteManual && ajustes.length > 0) throw relatorioInvalido(`${rotulo}: ajuste manual desligado na área`);
-    if (ajustes.some((a) => a.justificativa === '')) throw relatorioInvalido(`${rotulo}: ajuste sem justificativa`);
+    if (ajustes.some((a) => a.justificativa === '' || a.valorCentavos === 0)) {
+      throw relatorioInvalido(`${rotulo}: ajuste sem justificativa ou sem valor`);
+    }
     const final = totalCentavos + ajustes.reduce((acc, a) => acc + (a.sinal * a.valorCentavos), 0);
     if (final !== valorFinalCentavos) throw relatorioInvalido(`${rotulo}: final ≠ total ± ajustes`);
   }
@@ -297,7 +327,8 @@ const pessoasDaArea = (indice, area) => Object.keys(indice.pessoas).flatMap((cpf
   .map((registro) => ({ cpf, nome: registro.nome, registro })));
 
 /**
- * Regra 3 do v1: mesma primeira palavra e todas as palavras da aba como palavras inteiras do nome.
+ * Regra 3 (v1, e também v2/v3, que trazem nome curto como "Alicia Rodrigues"): mesma primeira
+ * palavra e todas as palavras do relatório como palavras inteiras do nome do cadastro.
  * @param {string} nomeAba
  * @param {string} nomeCadastro
  * @returns {boolean}
@@ -329,7 +360,7 @@ const vincularNomes = (nomesRelatorio, area, modelo, pessoas, dePara) => {
   const candidatos = nomesRelatorio.map((nome) => {
     const n = normalizarNomeComparacao(nome);
     if (deParaArea.has(n)) return porNome.get(deParaArea.get(n)) || null;
-    if (modelo === 'v1_atual') {
+    if (modelo !== 'pega_plantao') {
       const achados = pessoas.filter((p) => abaCasaComNome(nome, p.nome));
       return achados.length === 1 ? achados[0].cpf : null;
     }

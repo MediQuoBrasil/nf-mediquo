@@ -9,6 +9,8 @@
 import { byId, createEl } from '../ui/dom.js';
 import { formatMoney } from '../core/money-utils.js';
 import { formatarInstante } from '../portal/situacao.js';
+import { ARQUIVOS_POR_MODELO } from '../relatorio/relatorio-tipos.js';
+import criarAjustesView from './ajustes-view.js';
 
 /**
  * @typedef {Object} Conferencia
@@ -21,6 +23,7 @@ import { formatarInstante } from '../portal/situacao.js';
  * @property {number} quantidade
  * @property {number} linhasDetalhe
  * @property {Array<{nomeNoRelatorio: string, nomeCadastro: string, totalCentavos: number,
+ *   ajustes: Array<{sinal: number, valorCentavos: number, justificativa: string}>,
  *   valorFinalCentavos: number, linhas: number}>} profissionais
  * @property {Array<{codigo: string, profissional: string, mensagem: string}>} avisos
  * @property {Array<{codigo: string, profissional: string, mensagem: string}>} bloqueios
@@ -30,9 +33,9 @@ import { formatarInstante } from '../portal/situacao.js';
  * @typedef {Object} RelatorioView
  * @property {(area: string, ciclo: Record<string, any>|undefined, modelo: string) => void} abrir
  * @property {() => void} fechar
- * @property {(tratador: (arquivo: File) => Promise<void>) => void} aoEscolher
+ * @property {(tratador: (arquivos: File[]) => Promise<void>) => void} aoEscolher
  * @property {(tratador: (extras: {justificativa?: string, novoPrazoNf?: string}) => Promise<void>) => void} aoPublicar
- * @property {(c: Conferencia) => void} mostrarConferencia
+ * @property {(c: Conferencia, ajustes: Omit<import('./ajustes-view.js').OpcoesAjustes, 'profissionais'>|null) => void} mostrarConferencia
  * @property {(texto: string) => void} status
  * @property {(tipo: 'justificativa'|'prazo'|'nomes', nomes?: string[]) => void} pedirExtra
  * @property {(ocupado: boolean) => void} ocupado
@@ -66,15 +69,15 @@ const criarRelatorioView = () => {
   const saida = byId('conferencia');
   const extras = byId('okExtras');
   const btnOk = /** @type {HTMLButtonElement} */ (byId('btnOk'));
-  /** @type {(arquivo: File) => Promise<void>} */
+  /** @type {(arquivos: File[]) => Promise<void>} */
   let aoEscolher = async () => {};
   /** @type {(e: {justificativa?: string, novoPrazoNf?: string}) => Promise<void>} */
   let aoPublicar = async () => {};
 
   input.addEventListener('change', () => {
-    const [arquivo] = input.files ?? [];
+    const arquivos = [...(input.files ?? [])];
     input.value = '';
-    if (arquivo) aoEscolher(arquivo);
+    if (arquivos.length > 0) aoEscolher(arquivos);
   });
   btnOk.addEventListener('click', () => {
     if (btnOk.getAttribute('data-confirmar') !== 'sim') {
@@ -103,9 +106,10 @@ const criarRelatorioView = () => {
           `Prazo do relatório: ${formatarInstante(ciclo.prazoRelatorio)} · prazo da NF: ${formatarInstante(ciclo.prazoNf)}`]
         : [area];
       resumo.replaceChildren(...partes.map((t) => createEl('p', { className: 'session-sub', text: t })));
-      byId('relatorioModelo').textContent = modelo === 'pega_plantao'
-        ? 'Relatório do Pega Plantão (.xlsx)'
-        : 'Relatório de horas (.xlsx baixado do Google Sheets)';
+      const regra = ARQUIVOS_POR_MODELO[modelo];
+      byId('relatorioModelo').textContent = regra ? regra.dica : 'Modelo de relatório não configurado para a área.';
+      input.accept = regra ? regra.aceita : '.xlsx';
+      input.multiple = Boolean(regra?.multiplos);
       saida.replaceChildren();
       extras.replaceChildren();
       statusEl.textContent = '';
@@ -116,7 +120,7 @@ const criarRelatorioView = () => {
     aoEscolher: (t) => { aoEscolher = t; },
     aoPublicar: (t) => { aoPublicar = t; },
     status: (texto) => { statusEl.textContent = texto; },
-    mostrarConferencia: (c) => {
+    mostrarConferencia: (c, ajustes) => {
       const lista = (itens, classe) => createEl('ul', {
         className: `lista-simples ${classe}`,
         children: itens.map((a) => createEl('li', { text: `${a.profissional ? `${a.profissional}: ` : ''}${a.mensagem}` })),
@@ -127,10 +131,12 @@ const criarRelatorioView = () => {
           createEl('td', { text: p.nomeNoRelatorio }),
           createEl('td', { text: p.nomeCadastro || 'sem cadastro' }),
           createEl('td', { className: 'num', text: String(p.linhas) }),
+          createEl('td', { className: 'num', text: formatMoney(p.totalCentavos) }),
           createEl('td', { className: 'num', text: formatMoney(p.valorFinalCentavos) }),
         ],
       }));
-      saida.replaceChildren(
+      // replaceChildren converte null em texto "null": os itens condicionais são filtrados.
+      saida.replaceChildren(...[
         createEl('p', { className: 'valor-final', text: formatMoney(c.totalGeralCentavos) }),
         createEl('p', {
           className: 'session-sub',
@@ -147,12 +153,13 @@ const criarRelatorioView = () => {
           children: [createEl('table', {
             className: 'tabela-detalhe',
             children: [
-              cabecalhoTabela(['No relatório', 'No cadastro', 'Linhas', 'Valor final']),
+              cabecalhoTabela(['No relatório', 'No cadastro', 'Linhas', 'Total', 'Valor final']),
               createEl('tbody', { children: linhas }),
             ],
           })],
         }),
-      );
+        ajustes ? criarAjustesView({ ...ajustes, profissionais: c.profissionais }) : null,
+      ].filter(Boolean));
       extras.replaceChildren();
       resetarOk(c.bloqueios.length === 0);
     },

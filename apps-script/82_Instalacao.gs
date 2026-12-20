@@ -233,6 +233,8 @@ const prepararAbasConfig = (ss) => {
   criar(ABAS_CONFIG.DE_PARA, ['Área', 'Nome no relatório', 'Nome no cadastro'], [
     ['Psicologia', 'Clara', 'Ana Clara Minghin De Mendonça Corrêa'],
     ['Psicologia', 'Ana Clara Vieira', 'Ana Clara Ferreira Vieira'],
+    ['Psicologia', 'Clara Corrêa', 'Ana Clara Minghin De Mendonça Corrêa'],
+    ['Psicologia', 'Eduarda Fernandes', 'Maria Eduarda Fernandes Silva Santos'],
   ]);
   return feitos;
 };

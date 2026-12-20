@@ -38,6 +38,8 @@ const CODIGOS_ERRO = Object.freeze({
   NF_TRAVADA: 'NF_TRAVADA',
   NF_NAO_TRAVADA: 'NF_NAO_TRAVADA',
   FALHA_GRAVACAO: 'FALHA_GRAVACAO',
+  VALOR_MUDOU: 'VALOR_MUDOU',
+  LIMITE_REGISTROS: 'LIMITE_REGISTROS',
 });
 
 /** @type {Readonly<Record<string, string>>} */
@@ -68,6 +70,8 @@ const MENSAGENS_USUARIO = Object.freeze({
   [CODIGOS_ERRO.NF_TRAVADA]: 'Envie a NF cancelada para liberar o envio.',
   [CODIGOS_ERRO.NF_NAO_TRAVADA]: 'Não há NF a cancelar. Atualize a página.',
   [CODIGOS_ERRO.FALHA_GRAVACAO]: 'Não foi possível salvar agora. Tente novamente.',
+  [CODIGOS_ERRO.VALOR_MUDOU]: 'O valor do ciclo foi atualizado pela gestão. Confira o novo valor e envie a NF de novo.',
+  [CODIGOS_ERRO.LIMITE_REGISTROS]: 'Muitas tentativas seguidas. Aguarde alguns minutos.',
 });
 
 /**

@@ -33,6 +33,10 @@ const log = createLogger('app-profissional');
 
 const CHAVE_LOCAL = 'portalnf.local.prof';
 const MAX_BYTES_NF = 4 * 1024 * 1024;
+/** Recusas do `prof.nf` que indicam painel desatualizado (relido do servidor). */
+const CODIGOS_ESTADO_NF = Object.freeze([
+  'VALOR_MUDOU', 'NF_FORA_DO_PRAZO', 'NF_JA_RECEBIDA', 'NF_SEM_VALOR', 'NF_TRAVADA', 'NF_NAO_TRAVADA',
+]);
 const CODIGOS_SEM_SESSAO = Object.freeze(['SESSAO_INVALIDA', 'PROIBIDO']);
 const CODIGOS_CREDENCIAL = Object.freeze(['CREDENCIAL_INVALIDA', 'BLOQUEADO']);
 
@@ -303,11 +307,18 @@ const iniciar = () => {
         veredito,
         frentes: analise.frentes,
         metadados: analise.metadados,
+        valorEsperadoCentavos: travado ? null : area.valores?.valorFinalCentavos ?? null,
         arquivo: { nome: arquivo.name, base64: await paraBase64(arquivo) },
       }, { sessao: t });
       if (!resposta.ok) {
-        if (CODIGOS_SEM_SESSAO.includes(resposta.codigo)) voltarAoLogin('Sua sessão expirou. Entre de novo.');
-        else upload.resultado('erro', resposta.mensagem ?? 'Não foi possível enviar.');
+        if (CODIGOS_SEM_SESSAO.includes(resposta.codigo)) {
+          voltarAoLogin('Sua sessão expirou. Entre de novo.');
+          return;
+        }
+        upload.resultado('erro', resposta.mensagem ?? 'Não foi possível enviar.');
+        // Recusa pelo estado (prazo virou, valor mudou, NF já recebida pela outra pessoa, trava…):
+        // a tela local está desatualizada, então o painel é relido do servidor.
+        if (CODIGOS_ESTADO_NF.includes(resposta.codigo)) atualizarDoServidor().catch(() => {});
         return;
       }
       const d = /** @type {any} */ (resposta.dados);

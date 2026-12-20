@@ -133,7 +133,8 @@ const regravarItensFila = (config, itens) => {
  */
 
 /**
- * Inclui uma rodada de forma idempotente e descarta pendentes antigos do mesmo tipo e pessoa.
+ * Inclui uma rodada de forma idempotente e descarta os pendentes da mesma pessoa e destino
+ * no ciclo que sejam do mesmo tipo ou de prioridade menor (o crítico substitui a diária pendente).
  * Chamar dentro do lock.
  * @param {ConfigPortal} config
  * @param {RodadaFila} rodada
@@ -168,7 +169,8 @@ const incluirRodada = (config, rodada, instante) => {
   if (novos.length === 0) return 0;
   const novasPessoas = new Set(novos.map((i) => `${i.cpf}|${i.destino}`));
   const substituidos = existentes
-    .filter((i) => i.situacao === SITUACOES_FILA.PENDENTE && i.ciclo === rodada.ciclo && i.tipo === rodada.tipo
+    .filter((i) => i.situacao === SITUACOES_FILA.PENDENTE && i.ciclo === rodada.ciclo
+      && (i.tipo === rodada.tipo || i.prioridade < rodada.prioridade)
       && novasPessoas.has(`${i.cpf}|${i.destino}`))
     .map((i) => ({ ...i, situacao: SITUACOES_FILA.DESCARTADO, ultimoErro: `substituído pela rodada ${rodada.rodada}` }));
   regravarItensFila(config, substituidos);

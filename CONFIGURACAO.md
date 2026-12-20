@@ -16,11 +16,11 @@ No editor, crie um arquivo de script para cada `.gs` da pasta `apps-script/` (bo
 | Arquivo | Conteúdo | Desde |
 |---|---|---|
 | `00_Config` | Configuração (aba `Parametros` e demais), validação e cache | inc. 1 |
-| `01_Cache` | Cache (CacheService) | inc. 0 |
+| `01_Cache` | Cache (CacheService) e limite por sessão | inc. 0 (alterado no 9) |
 | `02_Lock` | Exclusão mútua (LockService) | inc. 0 |
-| `03_Http` | Entrada do Web App (`doPost`, `doGet`) e ações | inc. 0 (alterado no 1) |
-| `04_Erros` | Erros e mensagens seguras | inc. 0 (alterado no 1) |
-| `05_Texto` | Normalização de texto | inc. 1 |
+| `03_Http` | Entrada do Web App (`doPost`, `doGet`) e ações | inc. 0 (alterado no 9) |
+| `04_Erros` | Erros e mensagens seguras | inc. 0 (alterado no 9) |
+| `05_Texto` | Normalização de texto | inc. 1 (alterado no 9) |
 | `06_Cripto` | SHA-256, PBKDF2 e AES-GCM em JS puro (pacote do navegador) | inc. 2 |
 | `07_ModoTeste` | Modo teste (`teste.ativo`, `teste.deslocamento_dias`) | inc. 2 |
 | `08_Estado` | Acesso às abas da planilha "Portal NF · Estado" | inc. 2 |
@@ -31,25 +31,25 @@ No editor, crie um arquivo de script para cada `.gs` da pasta `apps-script/` (bo
 | `14_Pacote` | Pacote cifrado do navegador (login e painel imediatos) | inc. 2 |
 | `15_Painel` | Painel do profissional | inc. 3 |
 | `20_Cronograma` | Cronograma do ciclo | inc. 0 |
-| `21_Ciclos` | Ciclo por área, publicação e estado | inc. 2 |
+| `21_Ciclos` | Ciclo por área, publicação e estado | inc. 2 (alterado no 9) |
 | `22_Valores` | Valores publicados | inc. 2 |
-| `23_Conferencia` | Conferência do relatório (estrutura, somas, vínculo, avisos) | inc. 2 |
-| `24_Publicacao` | `gestao.conferir` e `gestao.ok` | inc. 2 |
-| `30_Nfs` | Envio da NF | inc. 4 |
+| `23_Conferencia` | Conferência do relatório (estrutura, somas, vínculo, avisos) | inc. 2 (alterado no 10) |
+| `24_Publicacao` | `gestao.conferir` e `gestao.ok` | inc. 2 (alterado no 9 e no 10) |
+| `30_Nfs` | Envio da NF | inc. 4 (alterado no 9) |
 | `31_Travamento` | Quarentena e trava | inc. 5 |
 | `32_Nomenclatura` | Nome do arquivo da NF | inc. 4 |
 | `40_Drive` | Pastas e arquivos no Drive | inc. 2 |
-| `41_PdfIndividual` | PDF individual de cada profissional | inc. 6 |
-| `50_Fila` | Fila de WhatsApp | inc. 7 |
+| `41_PdfIndividual` | PDF individual de cada profissional | inc. 6 (alterado no 10) |
+| `50_Fila` | Fila de WhatsApp | inc. 7 (alterado no 9) |
 | `51_AgendaZap` | Cliente do AgendaZap | inc. 7 |
-| `52_Rodadas` | Rodadas e enviador da fila | inc. 7 |
+| `52_Rodadas` | Rodadas e enviador da fila | inc. 7 (alterado no 9) |
 | `60_Email` | E-mails ao financeiro e alertas | inc. 8 |
-| `70_LogNegocio` | Logs na planilha "Portal NF · Logs" | inc. 1 |
+| `70_LogNegocio` | Logs na planilha "Portal NF · Logs" | inc. 1 (alterado no 9) |
 | `71_LogTecnico` | Log técnico | inc. 0 |
 | `80_Gatilhos` | Gatilhos `onChange` e de tempo (1, 5 e 10 min) | inc. 1 (alterado no 2) |
 | `81_Menu` | Menu "Portal NF" na planilha | inc. 1 |
-| `82_Instalacao` | `instalarPortal` | inc. 1 |
-| `90_Testes` | Testes (`testarTudo`) | inc. 0 (alterado no 1) |
+| `82_Instalacao` | `instalarPortal` | inc. 1 (alterado no 10) |
+| `90_Testes` | Testes (`testarTudo`) | inc. 0 (alterado no 10) |
 
 Apague o `Código.gs` inicial e substitua o conteúdo do `appsscript.json` pelo do repositório (fuso `America/Sao_Paulo`, V8).
 
@@ -67,7 +67,7 @@ No menu de funções do editor, selecione **`instalarPortal`** e clique em **Exe
 
 A função pode ser rodada de novo a qualquer momento: ela só cria o que falta e nunca sobrescreve um valor. Ela:
 
-- cria na planilha de configuração as abas `Parametros`, `Templates_Email`, `Siglas`, `Particulas` e `DePara_Relatorio` (já com as duas linhas da Psicologia);
+- cria na planilha de configuração as abas `Parametros`, `Templates_Email`, `Siglas`, `Particulas` e `DePara_Relatorio` (já com as linhas da Psicologia: duas do relatório atual e duas da agenda, ver §8);
 - preenche `Parametros` com os valores da especificação, incluindo `modelo_relatorio.{Área}` e `ajuste_manual.{Área}` para cada aba do cadastro (Clínica geral = `pega_plantao` / `sim`; demais = `v1_atual` / `nao`);
 - cria **`Portal NF · Estado`** (aba `Bloqueios`) e **`Portal NF · Logs`** (`Log_{Área}`, `Log_Gestão`, `Log_Falhas_Sistema`) na mesma pasta da configuração e grava os IDs em `Parametros`;
 - acha ou cria a pasta **`Sistema de notas fiscais`** ao lado e grava o ID em `drive.raiz_id`;
@@ -89,7 +89,7 @@ Depois de abrir de novo a planilha de configuração aparece o menu **Portal NF*
 
 Selecione **`testarTudo`** e clique em **Executar**.
 
-- Deu certo: o registro de execução termina com **`✅ 54/54 testes passaram`**.
+- Deu certo: o registro de execução termina com **`✅ 76/76 testes passaram`**.
 - Deu errado: cada falha aparece com **`❌`**, o caso e o valor esperado × obtido. Me envie essas linhas.
 
 O teste de bloqueio cria uma planilha temporária ("Portal NF · teste (apagar)") e a manda para a lixeira no fim. Os outros não tocam nas planilhas reais.
@@ -126,3 +126,35 @@ Roteiro sugerido (o relatório de Psicologia anexado é do ciclo de Dezembro, 21
 6. Para encerrar o teste: `teste.ativo = nao` e `teste.deslocamento_dias = 0`. Os registros `TESTE-…` podem ficar (são ignorados) ou ser apagados à mão.
 
 **Para atualizar o código depois:** cole os arquivos novos, rode `instalarPortal` e `testarTudo` e publique uma **Nova versão** da implantação existente. "Nova implantação" cria outra URL.
+
+## 8. Relatórios da agenda (v2 e v3) e ajustes manuais
+
+Trocar o modelo de uma área é trocar uma célula em `Parametros` e usar *Portal NF → Recarregar configuração*. Faça a troca **antes** do OK do ciclo: o ciclo já publicado segue com o que foi publicado.
+
+| `modelo_relatorio.{Área}` | O gestor envia | O profissional vê |
+|---|---|---|
+| `v1_atual` | o .xlsx do Google Sheets | dias da vigência (como a aba individual) |
+| `pega_plantao` | o .xlsx do Pega Plantão | plantões |
+| `v2_geral_mais_individual` | **todos de uma vez**: o geral + um individual por profissional (.csv ou .xlsx). O nome de cada individual precisa ter o `professionalId` do geral (ex.: `0ac802ee-a15a-171c-81a1-5aebafe10007.csv`) | dias da vigência (feriado em destaque) |
+| `v3_so_geral` | só o geral (.csv ou .xlsx) | resumo: horas pagas, valor das horas, marketplace e atendimentos |
+
+- A vigência do v2/v3 é a do ciclo da área (o arquivo da agenda não traz vigência). Linhas de outra especialidade no geral são ignoradas, com aviso.
+- **Vínculo com o cadastro** (v2/v3): o nome da agenda ("Alicia Rodrigues") casa com a pessoa da área cuja primeira palavra é igual e cujo nome contém todas as palavras ("Alícia Rodrigues dos Santos"). Com o geral de exemplo, 29 de 31 casam; os outros dois começam pelo segundo nome e precisam de linha em `DePara_Relatorio` (uma instalação nova já cria; numa instalação existente, inclua à mão):
+
+| Área | Nome no relatório | Nome no cadastro |
+|---|---|---|
+| Psicologia | Clara Corrêa | Ana Clara Minghin De Mendonça Corrêa |
+| Psicologia | Eduarda Fernandes | Maria Eduarda Fernandes Silva Santos |
+
+- **Ajustes manuais:** com `ajuste_manual.{Área} = sim` e modelo `pega_plantao`, `v2_…` ou `v3_…`, a conferência mostra **Ajustes manuais**: profissional, adição ou subtração, valor e justificativa (obrigatória). Cada ajuste reconfere no servidor; o OK publica o que foi conferido por último. O ajuste aparece para o profissional com a justificativa, entra no valor esperado da NF e no PDF individual. No `v1_atual` não há ajuste manual (o ajuste vem na planilha, E35).
+- No v2/v3 a "planilha base" anexada ao e-mail é o arquivo geral (.csv ou .xlsx); os individuais do v2 ficam na pasta `Planilha base` do ciclo. Se o texto do template de e-mail falar em ".XLSX", ajuste em `Templates_Email`.
+
+## 9. Casos de borda (o que o sistema faz)
+
+- **Prazo da NF:** vale o instante em que o servidor recebe o arquivo. 18:00:00 e 18:00:59 contam no prazo; 18:01:00 já é atraso. Envio que chega depois das 23:50:59 do último dia é recusado sem travar ("O envio de NF não está aberto agora.").
+- **Profissional e contabilidade ao mesmo tempo:** o primeiro que chega é registrado; o segundo recebe "Já existe NF recebida neste ciclo." e nada é travado.
+- **Gestão reenviou a planilha** enquanto o profissional estava com a tela aberta: a NF conferida contra o valor antigo é recusada sem travar ("O valor do ciclo foi atualizado…"), o painel é relido e mostra o valor novo. Quem saiu do relatório vê "Sem valor a receber". Quem entrou ou mudou de valor recebe o WhatsApp "NF Disponível" da versão nova.
+- **PDF escaneado (lido por imagem)** com erro ou valor ilegível: recusado sem quarentena e sem trava, pedindo o PDF original. Só o PDF digital com erro vai para a quarentena.
+- **Gatilho atrasado:** ao voltar, só a rodada mais recente já vencida é criada (no dia do prazo, só o último "NF Crítico"); nada sai depois do prazo da NF; nada é enviado duas vezes.
+- **Mudança de configuração no meio do ciclo:** os marcos e os horários da fila ficam congelados no OK. Trocar o modelo de cronograma não tira de cena um ciclo já publicado cuja janela ainda está aberta.
+- **Registros só de log** (recusa no navegador, falha de leitura, planilha ilegível): no máximo 30 por sessão a cada 10 minutos.

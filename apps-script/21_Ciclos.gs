@@ -21,7 +21,8 @@ const PUBLICACAO = Object.freeze({
  * @property {string} area
  * @property {string} mesRef        `AAAA-MM`.
  * @property {string} modelo        Modelo de relatório usado.
- * @property {Ciclo} marcos         Congelados no OK.
+ * @property {Ciclo & {fila?: {inicioDiario: HoraMinuto, criticoHorarios: HoraMinuto[]}}} marcos
+ *   Congelados no OK (com os horários da fila).
  * @property {string} publicacao    Um de PUBLICACAO.
  * @property {number} versao        1 no primeiro OK; +1 a cada reenvio.
  * @property {number|null} okEm     Instante real do OK publicado.
@@ -114,7 +115,26 @@ const gravarCiclo = (config, registro) => {
 };
 
 /**
+ * Ciclo já publicado da área cuja janela ainda não terminou e que é mais recente que o
+ * calculado pela config atual. Cobre a troca de modelo de cronograma no meio de um ciclo
+ * (ex.: `vigencia_21_20` → `mes_fechado` em 23/12 faria o calculado voltar para Novembro):
+ * os marcos congelados no OK continuam valendo até o fim da janela de atraso.
+ * @param {ConfigPortal} config
+ * @param {string} area
+ * @param {number} instanteCiclo
+ * @param {Map<string, RegistroCiclo>} ciclos
+ * @param {Ciclo} calculado
+ * @returns {RegistroCiclo|null}
+ */
+const cicloPublicadoEmAndamento = (config, area, instanteCiclo, ciclos, calculado) => [...ciclos.values()]
+  .filter((r) => r.area === area && chaveDoModo(config, r.chave) && r.publicacao === PUBLICACAO.PUBLICADO
+    && r.marcos.fimVigencia > calculado.fimVigencia && r.marcos.fimVigencia <= instanteCiclo
+    && estaAteOMinuto(instanteCiclo, r.marcos.fimJanelaAtraso))
+  .sort((a, b) => b.marcos.fimVigencia - a.marcos.fimVigencia)[0] || null;
+
+/**
  * Ciclo operacional de uma área num instante (do relógio do ciclo).
+ * Marcos: os congelados no OK (registro) ou os calculados pela config atual (ainda sem OK).
  * @param {ConfigPortal} config
  * @param {string} area
  * @param {number} instanteCiclo
@@ -123,8 +143,9 @@ const gravarCiclo = (config, registro) => {
  */
 const cicloDaArea = (config, area, instanteCiclo, ciclos) => {
   const calculado = calcularCiclo(config.cronograma, instanteCiclo);
-  const chave = chaveCiclo(config, calculado, area);
-  const registro = ciclos.get(chave) || null;
+  const emAndamento = cicloPublicadoEmAndamento(config, area, instanteCiclo, ciclos, calculado);
+  const chave = emAndamento ? emAndamento.chave : chaveCiclo(config, calculado, area);
+  const registro = emAndamento || ciclos.get(chave) || null;
   const marcos = registro ? registro.marcos : calculado;
   const publicado = registro !== null && registro.publicacao === PUBLICACAO.PUBLICADO;
   const estado = estadoDoCiclo(marcos, instanteCiclo, publicado ? registro.okEm : null);

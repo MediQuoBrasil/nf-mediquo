@@ -4,8 +4,10 @@
  * Resultado:
  *  - `nao_nfse`  → recusa no navegador (sem envio);
  *  - `cancelada` → contém CANCELADA/CANCELADO (só serve para destravar);
- *  - `revisar`   → leitura inconclusiva: recusa sem travar e pede o PDF original;
- *  - `erro`      → alguma frente com erro: vai para a quarentena e trava;
+ *  - `revisar`   → leitura inconclusiva: recusa sem travar e pede o PDF original.
+ *                  Inclui PDF lido por imagem (OCR) com erro em alguma frente: a leitura por imagem
+ *                  pode ter trocado um dígito, e quarentena obrigaria a cancelar uma nota talvez certa;
+ *  - `erro`      → alguma frente com erro em PDF com texto digital: vai para a quarentena e trava;
  *  - `ok`        → as 5 frentes passaram.
  */
 
@@ -84,6 +86,15 @@ const analisarNf = async (arquivo, opcoes) => {
     frentes.unshift('Tomador');
   }
   const metadados = extrairMetadados(doc);
+  if (frentes.length > 0 && doc.method !== 'texto') {
+    return {
+      tipo: 'revisar',
+      frentes: [],
+      checks: checks.map((c) => (c.status === 'erro' ? { ...c, status: 'alerta', note: c.note || 'Leitura por imagem.' } : c)),
+      resumo: `Leitura por imagem com possível erro em ${frentes.join(', ')}`,
+      metadados,
+    };
+  }
   if (frentes.length > 0) {
     return {
       tipo: 'erro',

@@ -26,11 +26,18 @@ const escaparHtml = (texto) => String(texto ?? '').replace(/[&<>"']/g, (c) => ({
 const reais = (centavos) => `${centavos < 0 ? '-' : ''}R$ ${valorParaNomeArquivo(centavos)}`;
 
 /**
- * Tabela do detalhe (dias do v1 ou plantões do Pega Plantão).
+ * Tabela do detalhe (dias do v1/v2, plantões do Pega Plantão ou resumo do v3).
  * @param {RegistroValor['detalhe']} detalhe
  * @returns {string}
  */
 const tabelaDetalheHtml = (detalhe) => {
+  if (detalhe.tipo === 'resumo') {
+    const linhas = detalhe.linhas.map((l) => `<tr><td class="n">${escaparHtml(String(l.horas).replace('.', ','))}</td>`
+      + `<td class="n">${reais(Number(l.valorHorasCentavos) || 0)}</td><td class="n">${reais(Number(l.valorMarketplaceCentavos) || 0)}</td>`
+      + `<td class="n">${escaparHtml(String(l.atendimentos))}</td></tr>`).join('');
+    return '<table><thead><tr><th class="n">Horas pagas</th><th class="n">Valor das horas</th><th class="n">Marketplace</th>'
+      + `<th class="n">Atendimentos</th></tr></thead><tbody>${linhas}</tbody></table>`;
+  }
   if (detalhe.tipo === 'plantoes') {
     const linhas = detalhe.linhas.map((l) => `<tr><td>${escaparHtml(l.tipo)}</td><td>${escaparHtml(l.inicio)}</td>`
       + `<td>${escaparHtml(l.fim)}</td><td>${escaparHtml(l.duracao)}</td><td class="n">${reais(Number(l.valorCentavos) || 0)}</td></tr>`).join('');

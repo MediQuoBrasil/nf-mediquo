@@ -18,10 +18,12 @@
  * @param {string} area
  * @param {Map<string, RegistroValor>} valores
  * @param {Set<string>} comNf CPFs com NF aceita.
+ * @param {Set<string>|null} [apenas] Só estes CPFs (reenvio da planilha: quem entrou ou mudou de valor).
  * @returns {Array<{cpf: string, destino: 'D'|'E'}>}
  */
-const destinatariosDaRodada = (config, indice, area, valores, comNf) => {
-  const elegiveis = [...valores.values()].filter((v) => v.valorFinalCentavos > 0 && !comNf.has(v.cpf));
+const destinatariosDaRodada = (config, indice, area, valores, comNf, apenas = null) => {
+  const elegiveis = [...valores.values()]
+    .filter((v) => v.valorFinalCentavos > 0 && !comNf.has(v.cpf) && (apenas === null || apenas.has(v.cpf)));
   if (!config.teste.ativo) {
     return elegiveis.flatMap((v) => {
       const pessoa = buscarPessoa(indice, v.cpf);
@@ -31,12 +33,24 @@ const destinatariosDaRodada = (config, indice, area, valores, comNf) => {
   }
   const permitidos = cpfsPermitidosNoTeste(indice);
   const daArea = elegiveis.filter((v) => permitidos.has(v.cpf)).map((v) => v.cpf);
-  const extras = [...permitidos].filter((cpf) => !valores.has(cpf) && !comNf.has(cpf));
+  const extras = apenas === null ? [...permitidos].filter((cpf) => !valores.has(cpf) && !comNf.has(cpf)) : [];
   return [...daArea, ...extras].map((cpf) => ({ cpf, destino: 'D' }));
 };
 
 /**
+ * CPFs que entraram no relatório ou mudaram de valor de uma versão para a outra (puro).
+ * @param {Map<string, RegistroValor>} antes
+ * @param {Map<string, RegistroValor>} depois
+ * @returns {Set<string>}
+ */
+const cpfsNovosOuAlterados = (antes, depois) => new Set([...depois.values()]
+  .filter((v) => !antes.has(v.cpf) || antes.get(v.cpf).valorFinalCentavos !== v.valorFinalCentavos)
+  .map((v) => v.cpf));
+
+/**
  * Rodada "NF Disponível" do OK. Chamar dentro do lock.
+ * Versão 1: todos com valor. Reenvio (versão > 1): só quem entrou no relatório ou mudou
+ * de valor (rodada `OK-v{n}`); os demais seguem com os diários.
  * @param {ConfigPortal} config
  * @param {IndiceCadastro} indice
  * @param {RegistroCiclo} registro
@@ -45,20 +59,37 @@ const destinatariosDaRodada = (config, indice, area, valores, comNf) => {
  */
 const criarRodadaOk = (config, indice, registro, instante) => {
   const valores = valoresDoCiclo(config, registro.chave, registro.versao, { semCache: true });
+  const apenas = registro.versao === 1
+    ? null
+    : cpfsNovosOuAlterados(valoresDoCiclo(config, registro.chave, registro.versao - 1, { semCache: true }), valores);
+  if (apenas !== null && apenas.size === 0) return 0;
   return incluirRodada(config, {
     ciclo: registro.chave,
     area: registro.area,
     tipo: TIPOS_FILA.DISPONIVEL,
-    rodada: 'OK',
+    rodada: registro.versao === 1 ? 'OK' : `OK-v${registro.versao}`,
     prioridade: PRIORIDADES_FILA.OK,
     validoAte: registro.marcos.prazoNf + UM_MINUTO_MS - 1,
-    destinatarios: destinatariosDaRodada(config, indice, registro.area, valores, nfsAceitasDoCiclo(config, registro.chave)),
+    destinatarios: destinatariosDaRodada(config, indice, registro.area, valores, nfsAceitasDoCiclo(config, registro.chave), apenas),
   }, instante);
 };
 
 /**
- * Rodadas vencidas de um ciclo aberto (puro): diária e críticas do dia, no relógio do ciclo.
+ * Horários da fila do ciclo: os congelados no primeiro OK (`marcos.fila`) ou, em ciclo
+ * publicado antes deste campo existir, os da config atual.
  * @param {ConfigPortal} config
+ * @param {Ciclo & {fila?: {inicioDiario: HoraMinuto, criticoHorarios: HoraMinuto[]}}} marcos
+ * @returns {{inicioDiario: HoraMinuto, criticoHorarios: HoraMinuto[]}}
+ */
+const horariosDaFila = (config, marcos) => marcos.fila || config.fila;
+
+/**
+ * Rodadas vencidas de um ciclo aberto (puro): diária ou crítica do dia, no relógio do ciclo.
+ * Gatilho atrasado (casos de borda): só a rodada mais recente já vencida é devolvida —
+ * no dia do prazo, se algum horário crítico já passou, sai só o último crítico (sem a diária
+ * e sem os críticos anteriores), para a pessoa não receber duas mensagens seguidas.
+ * Nada depois do prazo da NF.
+ * @param {{fila: {inicioDiario: HoraMinuto, criticoHorarios: HoraMinuto[]}}} config Só a fila é usada.
  * @param {Ciclo} marcos
  * @param {number} okEmCiclo   OK no relógio do ciclo.
  * @param {number} instanteCiclo
@@ -66,30 +97,32 @@ const criarRodadaOk = (config, indice, registro, instante) => {
  */
 const rodadasVencidas = (config, marcos, okEmCiclo, instanteCiclo) => {
   if (!estaAteOMinuto(instanteCiclo, marcos.prazoNf)) return [];
+  const fila = horariosDaFila(config, marcos);
   const agora = partesLocais(instanteCiclo);
   const hoje = { ano: agora.ano, mes: agora.mes, dia: agora.dia };
   const ok = partesLocais(okEmCiclo);
   const prazo = partesLocais(marcos.prazoNf);
   const diaPrazo = { ano: prazo.ano, mes: prazo.mes, dia: prazo.dia };
   const hojeIso = dataParaIso(hoje);
-  const rodadas = [];
-  const depoisDoOk = compararDatas(hoje, { ano: ok.ano, mes: ok.mes, dia: ok.dia }) > 0;
-  if (depoisDoOk && compararDatas(hoje, diaPrazo) <= 0 && instanteCiclo >= localParaInstante(hoje, config.fila.inicioDiario)) {
-    rodadas.push({ tipo: TIPOS_FILA.DISPONIVEL, rodada: `DIARIO-${hojeIso}`, prioridade: PRIORIDADES_FILA.DIARIO });
-  }
   if (compararDatas(hoje, diaPrazo) === 0) {
-    config.fila.criticoHorarios.forEach((h) => {
-      const marco = localParaInstante(hoje, h);
-      if (instanteCiclo >= marco && marco < marcos.prazoNf && marco > okEmCiclo) {
-        rodadas.push({
-          tipo: TIPOS_FILA.CRITICO,
-          rodada: `CRITICO-${hojeIso}T${doisDigitos(h.hora)}:${doisDigitos(h.minuto)}`,
-          prioridade: PRIORIDADES_FILA.CRITICO,
-        });
-      }
-    });
+    const criticos = fila.criticoHorarios
+      .map((h) => ({ h, marco: localParaInstante(hoje, h) }))
+      .filter((x) => instanteCiclo >= x.marco && x.marco < marcos.prazoNf && x.marco > okEmCiclo)
+      .sort((a, b) => b.marco - a.marco);
+    if (criticos.length > 0) {
+      const { h } = criticos[0];
+      return [{
+        tipo: TIPOS_FILA.CRITICO,
+        rodada: `CRITICO-${hojeIso}T${doisDigitos(h.hora)}:${doisDigitos(h.minuto)}`,
+        prioridade: PRIORIDADES_FILA.CRITICO,
+      }];
+    }
   }
-  return rodadas;
+  const depoisDoOk = compararDatas(hoje, { ano: ok.ano, mes: ok.mes, dia: ok.dia }) > 0;
+  if (depoisDoOk && compararDatas(hoje, diaPrazo) <= 0 && instanteCiclo >= localParaInstante(hoje, fila.inicioDiario)) {
+    return [{ tipo: TIPOS_FILA.DISPONIVEL, rodada: `DIARIO-${hojeIso}`, prioridade: PRIORIDADES_FILA.DIARIO }];
+  }
+  return [];
 };
 
 /**

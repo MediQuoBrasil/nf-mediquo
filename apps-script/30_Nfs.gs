@@ -2,8 +2,10 @@
  * @file Upload da NF (spec §8.3, §10, D1).
  *
  * O navegador lê o PDF, roda as 5 frentes e manda o veredito com os metadados e o arquivo.
- * Aqui (sob lock) só se decide o que depende do estado: ciclo aberto, valor > 0, trava,
- * NF já aceita, NF repetida. O veredito do navegador é registrado como veio (risco assumido, §15).
+ * Aqui (sob lock) só se decide o que depende do estado (`decidirEnvioNf`, pura): trava, ciclo aberto
+ * no instante do recebimento, valor > 0, NF já aceita, NF repetida e se o valor que o navegador usou
+ * na 5ª frente ainda é o publicado (reenvio da planilha no meio do caminho → recusa sem travar).
+ * O veredito do navegador é registrado como veio (risco assumido, §15).
  * Ordem: Drive → planilha. Se a planilha falhar, o arquivo vai para `_orfaos/`.
  * Falha de sistema nunca quarentena nem trava: só `Log_Falhas_Sistema` e "tente novamente".
  *
@@ -124,6 +126,7 @@ const nfsAceitasDoCiclo = (config, chaveDoCiclo, nfs) => new Set((nfs || lerNfs(
  *   competencia: string, emissao: string}} meta
  * @property {number[]} bytes
  * @property {string} nomeOriginal
+ * @property {number|null} valorEsperadoCentavos  Valor contra o qual o navegador validou (null = não informado).
  */
 
 /**
@@ -160,6 +163,8 @@ const lerEnvioNf = (dados) => {
     },
     bytes,
     nomeOriginal: textoLimpo(arquivo.nome, 150),
+    valorEsperadoCentavos: Number.isSafeInteger(dados.valorEsperadoCentavos) && dados.valorEsperadoCentavos >= 0
+      ? dados.valorEsperadoCentavos : null,
   };
 };
 
@@ -173,6 +178,58 @@ const nfRepetida = (nfs, meta) => nfs.some((r) => r.situacao !== SITUACOES_NF.CA
   (meta.chave !== '' && r.chave === meta.chave)
   || (meta.numero !== '' && meta.cnpj !== '' && r.numero === meta.numero && r.cnpj === meta.cnpj)
 ));
+
+/* ───────────────────────── Decisão (pura) ───────────────────────── */
+
+/**
+ * O que o servidor sabe no instante do recebimento (lido dentro do lock).
+ * @typedef {Object} EstadoEnvioNf
+ * @property {boolean} travado          Trava ativa da pessoa na área.
+ * @property {string} estadoCiclo       Um de ESTADOS_CICLO.
+ * @property {boolean} publicado
+ * @property {number|null} valorCentavos Valor final publicado da pessoa (null = fora do relatório).
+ * @property {boolean} jaAceita         Já existe NF aceita da pessoa no ciclo.
+ * @property {boolean} repetida         Mesma NF já registrada (chave ou número + CNPJ).
+ */
+
+/**
+ * @typedef {Object} DecisaoEnvioNf
+ * @property {boolean} gravar
+ * @property {string} codigo     Erro quando `gravar` é false ('' quando true).
+ * @property {string} resultado  Texto do log da área quando recusado.
+ * @property {string} janela     'NO_PRAZO' | 'ATRASO' quando grava uma NF do ciclo; '' na cancelada.
+ */
+
+/**
+ * Decide o envio pelo estado (casos de borda de §8.3 e §16 do pedido). Pura.
+ * Ordem: trava → cancelada → ciclo aberto → valor → NF aceita (uploads simultâneos: o segundo
+ * cai aqui) → NF repetida → valor que o navegador usou (reenvio da planilha no meio do caminho).
+ * @param {Pick<EnvioNf, 'veredito'|'valorEsperadoCentavos'>} envio
+ * @param {EstadoEnvioNf} e
+ * @returns {DecisaoEnvioNf}
+ */
+const decidirEnvioNf = (envio, e) => {
+  const recusa = (codigo, resultado) => ({
+    gravar: false, codigo, resultado, janela: '',
+  });
+  if (envio.veredito === SITUACOES_NF.CANCELADA) {
+    return e.travado
+      ? {
+        gravar: true, codigo: '', resultado: '', janela: '',
+      }
+      : recusa(CODIGOS_ERRO.NF_NAO_TRAVADA, RESULTADOS_UPLOAD.CANCELADA_SEM_TRAVA);
+  }
+  if (e.travado) return recusa(CODIGOS_ERRO.NF_TRAVADA, RESULTADOS_UPLOAD.NAO_CANCELADA);
+  const aberto = e.publicado && (e.estadoCiclo === ESTADOS_CICLO.ABERTO || e.estadoCiclo === ESTADOS_CICLO.ATRASO);
+  if (!aberto) return recusa(CODIGOS_ERRO.NF_FORA_DO_PRAZO, RESULTADOS_UPLOAD.FORA_DO_PRAZO);
+  if (e.valorCentavos === null || e.valorCentavos === 0) return recusa(CODIGOS_ERRO.NF_SEM_VALOR, RESULTADOS_UPLOAD.SEM_VALOR);
+  if (e.jaAceita) return recusa(CODIGOS_ERRO.NF_JA_RECEBIDA, RESULTADOS_UPLOAD.JA_RECEBIDA);
+  if (e.repetida) return recusa(CODIGOS_ERRO.NF_REPETIDA, RESULTADOS_UPLOAD.REPETIDA);
+  if (envio.valorEsperadoCentavos !== e.valorCentavos) return recusa(CODIGOS_ERRO.VALOR_MUDOU, RESULTADOS_UPLOAD.VALOR_MUDOU);
+  return {
+    gravar: true, codigo: '', resultado: '', janela: e.estadoCiclo === ESTADOS_CICLO.ABERTO ? 'NO_PRAZO' : 'ATRASO',
+  };
+};
 
 /* ───────────────────────── Ação ───────────────────────── */
 
@@ -234,9 +291,9 @@ const acaoEnviarNf = (dados, contexto) => {
   const evento = (resultado) => ({
     quem, resultado, nome: sessao.nome, cpf, cid: contexto.cid, instante: contexto.instante,
   });
-  const recusar = (codigo, resultado, motivo) => {
+  const recusar = (codigo, resultado, motivo, detalhes) => {
     registrarUploadArea(config, area, evento(resultado));
-    return new ErroPortal(codigo, motivo);
+    return new ErroPortal(codigo, motivo, detalhes);
   };
   const falhaSistema = (etapa, erro) => {
     registrarFalhaSistema(config, {
@@ -257,12 +314,25 @@ const acaoEnviarNf = (dados, contexto) => {
   return comLockDoScript('prof.nf', () => {
     const nfs = lerNfs(config);
     const trava = travasAtivas(config).get(chavePessoaArea(config, cpf, area)) || null;
+    const ciclo = cicloDaArea(config, area, instanteCiclo, lerCiclos(config));
+    const valor = ciclo.publicado ? valoresDoCiclo(config, ciclo.chave, ciclo.registro.versao).get(cpf) : null;
+    const decisao = decidirEnvioNf(envio, {
+      travado: trava !== null,
+      estadoCiclo: ciclo.estado,
+      publicado: ciclo.publicado,
+      valorCentavos: valor ? valor.valorFinalCentavos : null,
+      jaAceita: ciclo.publicado && nfsAceitasDoCiclo(config, ciclo.chave, nfs).has(cpf),
+      repetida: nfRepetida(nfs, envio.meta),
+    });
+    if (!decisao.gravar) {
+      throw recusar(decisao.codigo, decisao.resultado, `recusa no estado ${ciclo.estado}`, decisao.codigo === CODIGOS_ERRO.VALOR_MUDOU
+        ? { valorCentavos: valor.valorFinalCentavos } : undefined);
+    }
     const base = {
       nfId: Utilities.getUuid(), cpf, area, recebidaEm: contexto.instante, quem, ...envio.meta, sha256, vinculadaA: '', linha: 0,
     };
 
     if (envio.veredito === SITUACOES_NF.CANCELADA) {
-      if (!trava) throw recusar(CODIGOS_ERRO.NF_NAO_TRAVADA, RESULTADOS_UPLOAD.CANCELADA_SEM_TRAVA, 'cancelada sem trava ativa');
       const original = nfs.find((r) => r.nfId === trava.nfOriginal);
       let pasta;
       try {
@@ -293,18 +363,7 @@ const acaoEnviarNf = (dados, contexto) => {
       return { situacao: SITUACOES_NF.CANCELADA, destravouNf: trava.numeroOriginal };
     }
 
-    if (trava) throw recusar(CODIGOS_ERRO.NF_TRAVADA, RESULTADOS_UPLOAD.NAO_CANCELADA, 'pessoa travada enviou outra NF');
-    const ciclo = cicloDaArea(config, area, instanteCiclo, lerCiclos(config));
-    const aberto = ciclo.publicado && (ciclo.estado === ESTADOS_CICLO.ABERTO || ciclo.estado === ESTADOS_CICLO.ATRASO);
-    if (!aberto) throw recusar(CODIGOS_ERRO.NF_FORA_DO_PRAZO, RESULTADOS_UPLOAD.FORA_DO_PRAZO, `ciclo ${ciclo.estado}`);
-    const valor = valoresDoCiclo(config, ciclo.chave, ciclo.registro.versao).get(cpf);
-    if (!valor || valor.valorFinalCentavos === 0) throw recusar(CODIGOS_ERRO.NF_SEM_VALOR, RESULTADOS_UPLOAD.FORA_DO_PRAZO, 'sem valor');
-    if (nfsAceitasDoCiclo(config, ciclo.chave, nfs).has(cpf)) {
-      throw recusar(CODIGOS_ERRO.NF_JA_RECEBIDA, RESULTADOS_UPLOAD.JA_RECEBIDA, 'já existe NF aceita');
-    }
-    if (nfRepetida(nfs, envio.meta)) throw recusar(CODIGOS_ERRO.NF_REPETIDA, RESULTADOS_UPLOAD.REPETIDA, 'NF repetida');
-
-    const janela = ciclo.estado === ESTADOS_CICLO.ABERTO ? 'NO_PRAZO' : 'ATRASO';
+    const { janela } = decisao;
     const aceita = envio.veredito === SITUACOES_NF.ACEITA;
     const registro = {
       ...base, ciclo: ciclo.chave, situacao: envio.veredito, janela, frentes: envio.frentes.join(', '), arquivoId: '', nomeArquivo: '',
@@ -397,7 +456,7 @@ const acaoRegistrarFalhaNavegador = (dados, contexto) => {
   const { sessao } = contexto;
   registrarFalhaSistema(contexto.config, {
     tipoUpload: dados.tipoUpload === 'Planilha' ? 'Planilha' : 'NF',
-    area: sessao.tipo === 'prof' ? sessao.area : textoLimpo(dados.area, 60),
+    area: sessao.tipo === 'prof' ? sessao.area : (sessao.areas.find((a) => a === dados.area) || ''),
     quem: sessao.tipo === 'prof' ? sessao.quem : 'Gestão',
     nome: sessao.nome,
     etapa: textoLimpo(dados.etapa, 60) || 'navegador',
