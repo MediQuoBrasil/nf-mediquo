@@ -5,7 +5,7 @@
 
 import { FIELD_LABELS } from '../config/layout-terms.js';
 import { NUMERO_NF_LABELS } from '../config/cancel-terms.js';
-import { onlyDigits } from '../core/text-utils.js';
+import { onlyDigits, toCleanText } from '../core/text-utils.js';
 import { findDateFields } from './date-fields.js';
 import { findLabeledValue } from './labeled-values.js';
 import { extractPrestadorSection } from './prestador-section.js';
@@ -32,16 +32,45 @@ const parseNumero = (texto) => {
   return m ? m[1].replace(/^0+(?=\d)/, '') : null;
 };
 
+/** CNPJ com ou sem pontuação, isolado de outros dígitos (ex.: os 50 da chave de acesso). */
+const CNPJ_PATTERN = /(?<!\d)\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}(?!\d)/;
+
+/** Linha de endereço: o "Número" dela é o do imóvel, não o da nota. */
+const ADDRESS_LINE = /\b(?:ENDERECO|LOGRADOURO)\b/;
+
+/** Rótulo da razão social no fim da coluna, com o valor na coluna ao lado (Santos). */
+const RAZAO_AO_LADO = /(?:^|\| )(?:NOME RAZAO SOCIAL|RAZAO SOCIAL NOME|RAZAO SOCIAL) \| ([^|]+)/;
+
+/** Marca do layout da Prefeitura de BH, que traz o nome do prestador sem rótulo. */
+const PRESTADOR_SEM_ROTULO = /^DATA DE GERACAO DA NFS E$/;
+
+/**
+ * Razão social do prestador: pelo rótulo; na coluna ao lado dele (Santos); ou, no layout da
+ * Prefeitura de BH (sem rótulo), a primeira coluna da linha seguinte a "Data de Geração da NFS-e".
+ * @param {ReadonlyArray<string>} cleanLines  Linhas limpas da seção do prestador.
+ * @returns {string} "" se não localizada.
+ */
+const lerRazaoPrestador = (cleanLines) => {
+  const rotulada = extractLabelValue(cleanLines, FIELD_LABELS.razaoSocial).replace(/\|/g, ' ').trim();
+  if (rotulada) return rotulada;
+  const aoLado = cleanLines.map((line) => RAZAO_AO_LADO.exec(line)?.[1].trim()).find(Boolean);
+  if (aoLado) return aoLado;
+  const marca = cleanLines.findIndex((line) => PRESTADOR_SEM_ROTULO.test(line));
+  const nome = marca === -1 ? '' : (cleanLines[marca + 1] ?? '').split('|')[0].trim();
+  return /[A-Z]/.test(nome) ? nome : '';
+};
+
 /**
  * @param {{lines: string[], rows: import('../core/text-layout.js').TextRow[]}} doc
  * @returns {MetadadosNf}
  */
 const extrairMetadados = (doc) => {
-  const numero = findLabeledValue(doc.rows, NUMERO_NF_LABELS, parseNumero)?.value ?? '';
+  const linhasSemEndereco = doc.rows.filter((row) => !ADDRESS_LINE.test(toCleanText(row.text)));
+  const numero = findLabeledValue(linhasSemEndereco, NUMERO_NF_LABELS, parseNumero)?.value ?? '';
   const chave = doc.lines.map((l) => onlyDigits(l)).find((d) => d.length === 50 || d.length === 44) ?? '';
   const secao = extractPrestadorSection(doc.lines);
-  const cnpjMatch = secao ? /\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}/.exec(secao.compact) : null;
-  const razao = secao ? extractLabelValue(secao.cleanLines, FIELD_LABELS.razaoSocial).replace(/\|/g, ' ').trim() : '';
+  const cnpjMatch = secao ? CNPJ_PATTERN.exec(secao.raw) : null;
+  const razao = secao ? lerRazaoPrestador(secao.cleanLines) : '';
   const datas = findDateFields(doc.lines);
   return {
     numero,
