@@ -36,7 +36,7 @@ No editor, crie um arquivo de script para cada `.gs` da pasta `apps-script/` (bo
 | `23_Conferencia` | Conferência do relatório (estrutura, somas, vínculo, avisos) | inc. 2 (alterado no 10, no 11 e no 13) |
 | `24_Publicacao` | `gestao.conferir` e `gestao.ok` | inc. 2 (alterado no 9, no 10 e no 11) |
 | `25_Publicado` | Relação publicada (`gestao.publicado`) e liberação de novo envio pelo Admin (`gestao.liberarReenvio`) | inc. 11 |
-| `30_Nfs` | Envio da NF | inc. 4 (alterado no 9 e no 13) |
+| `30_Nfs` | Envio da NF | inc. 4 (alterado no 9, no 13 e no 14) |
 | `31_Travamento` | Quarentena e trava | inc. 5 |
 | `32_Nomenclatura` | Nome do arquivo da NF | inc. 4 |
 | `33_RazaoCadastro` | Razão social das NFs aceitas na coluna B do cadastro | inc. 11 |
@@ -93,7 +93,7 @@ Depois de abrir de novo a planilha de configuração aparece o menu **Portal NF*
 
 Selecione **`testarTudo`** e clique em **Executar**.
 
-- Deu certo: o registro de execução termina com **`✅ 92/92 testes passaram`**.
+- Deu certo: o registro de execução termina com **`✅ 93/93 testes passaram`**.
 - Deu errado: cada falha aparece com **`❌`**, o caso e o valor esperado × obtido. Me envie essas linhas.
 
 O teste de bloqueio cria uma planilha temporária ("Portal NF · teste (apagar)") e a manda para a lixeira no fim. Os outros não tocam nas planilhas reais.
@@ -165,6 +165,7 @@ Trocar o modelo de uma área é trocar uma célula em `Parametros` e usar *Porta
 - **Razão social no cadastro:** a cada 5 minutos, as NFs **aceitas em produção** (não as do modo teste nem as de quarentena) preenchem a coluna B da aba da área no `dados_profissionais` com a razão social do prestador lida da NF. Só célula vazia é preenchida (o que alguém digitou fica); com várias NFs, vale a mais recente. Para corrigir uma razão, edite a célula: o sistema não a sobrescreve.
 - **Gestão reenviou a planilha** enquanto o profissional estava com a tela aberta: a NF conferida contra o valor antigo é recusada sem travar ("O valor do ciclo foi atualizado…"), o painel é relido e mostra o valor novo. Quem saiu do relatório vê "Sem valor a receber". Quem entrou ou mudou de valor recebe o WhatsApp "NF Disponível" da versão nova.
 - **NF correta presa na quarentena** (o verificador errou, ex.: layout de prefeitura novo): corrija o verificador e use **Portal NF → Liberar NF da quarentena…** na planilha de configuração. O menu mostra os erros apontados e pede confirmação. A trava sai, o profissional envia o mesmo PDF de novo (sem cancelar a nota) e a NF passa por todas as frentes. Não apague linhas da aba `NFs` à mão nem só o PDF no Drive: apagar o PDF não destrava, e excluir a linha atrapalha o preenchimento da razão social. Fica no `Log_Gestão` como "Liberação de quarentena".
+- **Número da NF de Uberaba:** é a linha "Nota:" (ex.: `202600`), igual em todas as notas do ano. Por isso a "NF repetida" é decidida pela chave de acesso; número + CNPJ só vale quando falta a chave em uma das notas.
 - **PDF escaneado (lido por imagem)** com erro ou valor ilegível: recusado sem quarentena e sem trava, pedindo o PDF original. Só o PDF digital com erro vai para a quarentena.
 - **Gatilho atrasado:** ao voltar, só a rodada mais recente já vencida é criada (no dia do prazo, só o último "NF Crítico"); nada sai depois do prazo da NF; nada é enviado duas vezes.
 - **Mudança de configuração no meio do ciclo:** os marcos e os horários da fila ficam congelados no OK. Trocar o modelo de cronograma não tira de cena um ciclo já publicado cuja janela ainda está aberta.

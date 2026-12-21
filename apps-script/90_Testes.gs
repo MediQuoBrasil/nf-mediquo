@@ -792,6 +792,16 @@ const testesCasosDeBorda = () => {
       afirmarIgual(comCicloFechado.gravar, true, 'cancelada com ciclo fechado');
       afirmarIgual(decidirEnvioNf(cancelada, estadoEnvio()).codigo, CODIGOS_ERRO.NF_NAO_TRAVADA, 'cancelada sem trava');
     }],
+    ['NF repetida: com chave nas duas, só a chave decide; sem chave, número + CNPJ', () => {
+      const nota = (chave, troca = {}) => ({
+        chave, numero: '202600', cnpj: '11222333000144', situacao: 'QUARENTENA', ...troca,
+      });
+      afirmarIgual(nfRepetida([nota('1')], nota('1')), true, 'mesma chave');
+      afirmarIgual(nfRepetida([nota('1')], nota('2')), false, 'mesmo número, outra chave');
+      afirmarIgual(nfRepetida([nota('')], nota('2')), true, 'registro sem chave');
+      afirmarIgual(nfRepetida([nota('')], nota('', { numero: '7' })), false, 'sem chave, outro número');
+      afirmarIgual(nfRepetida([nota('1', { situacao: 'CANCELADA' })], nota('1')), false, 'cancelada não conta');
+    }],
     ['Gatilho atrasado: só a rodada mais recente, nada depois do prazo', () => {
       afirmarIgual(rodadas(dez, okEm, instanteSp(2026, 12, 26, 12, 30)), 'CRITICO-2026-12-26T12:00', '12:30');
       afirmarIgual(rodadas(dez, okEm, instanteSp(2026, 12, 26, 18, 0, 59)), 'CRITICO-2026-12-26T16:00', '18:00:59');
