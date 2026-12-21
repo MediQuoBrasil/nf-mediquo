@@ -38,7 +38,7 @@ const ETAPAS_SESSAO = Object.freeze({
  * @property {string[]} areas      Prof: áreas onde a credencial vale. Gestão: áreas permitidas.
  * @property {boolean} admin
  * @property {string} etapa        Um de ETAPAS_SESSAO.
- * @property {string} area         Prof: área escolhida ('' antes de escolher).
+ * @property {string} area         Prof: a área, se tiver uma só ('' antes de "quem" ou com mais de uma).
  * @property {string} quem         'Profissional' | 'Contabilidade' | ''.
  * @property {number} iat          Login (epoch ms).
  * @property {number} renovadaEm   Última renovação do TTL.

@@ -1,5 +1,5 @@
 /**
- * @file Login, escolha de área / "Quem está acessando?", sessão e desbloqueio (spec §5).
+ * @file Login, "Quem está acessando?", sessão e desbloqueio (spec §5).
  *
  * Credencial (D3): campo 1 = CPF (11 dígitos) + código; campo 2 = nascimento `ddmmaaaa` + código.
  * Sem código: só CPF e só data. Comparação só no servidor, contra o cadastro normalizado.
@@ -7,6 +7,8 @@
  * Profissional (`/`): abas de área. Gestão (`/gestao/`): aba "Gestão".
  * CPF fora do escopo da tela: resposta genérica, sem contar tentativa.
  * CPF no escopo: tentativa contada sob lock; 3 falhas seguidas bloqueiam (12_Bloqueio.gs).
+ * Quem está em mais de uma área entra em todas de uma vez: o painel mostra uma por bloco e cada
+ * envio diz a sua área, conferida aqui contra as áreas da sessão (`areaDaAcao`).
  *
  * Toda ação autenticada reconfere a pessoa no cadastro atual (IDOR, §5.8):
  * quem saiu da área ou da Gestão perde a sessão; admin e áreas da gestão vêm do cadastro.
@@ -151,6 +153,22 @@ const sessaoAtende = (sessao, requisito) => {
 };
 
 /**
+ * Área de uma ação do profissional: a informada no pedido, desde que seja uma das áreas da sessão
+ * (IDOR). Sem área no pedido (página aberta antes desta versão), vale a escolhida no login.
+ * @param {Record<string, unknown>} dados
+ * @param {Sessao} sessao
+ * @returns {string}
+ * @throws {ErroPortal} REQUISICAO_INVALIDA.
+ */
+const areaDaAcao = (dados, sessao) => {
+  const area = dados.area === undefined ? sessao.area : dados.area;
+  if (typeof area !== 'string' || !sessao.areas.includes(area)) {
+    throw new ErroPortal(CODIGOS_ERRO.REQUISICAO_INVALIDA, 'área fora da sessão');
+  }
+  return area;
+};
+
+/**
  * Texto da coluna Área do Log_Gestão no login.
  * @param {RegistroGestao} gestao
  * @returns {string}
@@ -292,9 +310,10 @@ const acaoPainelProfissional = (_dados, contexto) => {
 };
 
 /**
- * `auth.quem`: escolhe a área (se tiver mais de uma) e responde "Quem está acessando?".
- * O login do profissional entra no log da área só aqui, já com "Quem".
- * @param {Record<string, unknown>} dados `{area, quem}`.
+ * `auth.quem`: responde "Quem está acessando?".
+ * O login do profissional entra no log só aqui, já com "Quem": no da área informada ou, com área
+ * vazia (quem tem mais de uma), no de todas as áreas da sessão.
+ * @param {Record<string, unknown>} dados `{area, quem}`; `area` '' = todas.
  * @param {ContextoAcao & ContextoAutenticado} contexto
  * @returns {SessaoPublica}
  * @throws {ErroPortal} REQUISICAO_INVALIDA.
@@ -303,14 +322,14 @@ const acaoQuemAcessa = (dados, contexto) => {
   const { sessao, config } = contexto;
   const area = typeof dados.area === 'string' ? dados.area : '';
   const quem = typeof dados.quem === 'string' ? dados.quem : '';
-  if (!sessao.areas.includes(area) || !OPCOES_QUEM.includes(quem)) {
+  if ((area !== '' && !sessao.areas.includes(area)) || !OPCOES_QUEM.includes(quem)) {
     throw new ErroPortal(CODIGOS_ERRO.REQUISICAO_INVALIDA, 'área ou "quem" fora das opções');
   }
   const ativa = {
     ...sessao, etapa: ETAPAS_SESSAO.ATIVA, area, quem,
   };
   gravarSessao(contexto.token, ativa);
-  registrarLoginAreas(config, [area], {
+  registrarLoginAreas(config, area === '' ? sessao.areas : [area], {
     quem, resultado: RESULTADOS_LOGIN.SUCESSO_AREA, nome: sessao.nome, cpf: sessao.cpf, cid: contexto.cid, instante: contexto.instante,
   });
   return sessaoPublica(ativa);

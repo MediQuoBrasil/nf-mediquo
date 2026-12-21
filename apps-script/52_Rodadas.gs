@@ -199,6 +199,9 @@ const reservarItensFila = (config, agora) => comLockDoScript('fila.reservar', ()
   return { itens, horarios, vazia: prontos.length === 0 };
 });
 
+/** Prefixo do nome da contabilidade no AgendaZap ("Contabilidade - {nome do profissional}"). */
+const PREFIXO_CONTABILIDADE = 'Contabilidade - ';
+
 /**
  * Nome e telefone de quem recebe (cadastro lido na hora).
  * @param {ConfigPortal} config
@@ -216,7 +219,8 @@ const contatoDoItem = (config, indice, item) => {
   }
   if (!registro) return null;
   const telefone = telefonesDoRegistro(registro).find((t) => t.destino === item.destino);
-  return telefone ? { nome: registro.nome, numero: telefone.numero } : null;
+  if (!telefone) return null;
+  return { nome: item.destino === 'E' ? `${PREFIXO_CONTABILIDADE}${registro.nome}` : registro.nome, numero: telefone.numero };
 };
 
 /**
@@ -239,6 +243,8 @@ const motivoDescarte = (config, item, estado, instanteCiclo) => {
 
 /**
  * Envia um item e devolve o item atualizado.
+ * Contabilidade (destino E): CPF fictício do telefone dela, nunca o do profissional. Se o AgendaZap
+ * já tiver esse CPF em outro cliente, tenta a variação seguinte (com outra `Idempotency-Key`).
  * @param {ConfigPortal} config
  * @param {IndiceCadastro} indice
  * @param {ItemFila} item
@@ -259,13 +265,23 @@ const enviarItemFila = (config, indice, item, memoria, agora) => {
     };
   }
   const atendente = item.tipo === TIPOS_FILA.CRITICO ? config.agendazap.atendentes.critico : config.agendazap.atendentes.disponivel;
+  const daContabilidade = item.destino === 'E';
+  const chave = chaveIdempotenciaDoItem(item);
   const recusados = new Set();
+  let variacaoCpf = 0;
+  const podeRepetir = (resultado) => resultado === RESULTADOS_AZ.HORARIO
+    || (daContabilidade && resultado === RESULTADOS_AZ.CPF_REPETIDO);
   let ultimo = { resultado: RESULTADOS_AZ.HORARIO, motivo: 'sem horário disponível' };
-  for (let tentativa = 0; tentativa < AGENDAZAP.TENTATIVAS_HORARIO && ultimo.resultado === RESULTADOS_AZ.HORARIO; tentativa += 1) {
+  for (let tentativa = 0; tentativa < AGENDAZAP.TENTATIVAS_HORARIO && podeRepetir(ultimo.resultado); tentativa += 1) {
     const dataHora = proximoHorario(config, atendente, agora, memoria, recusados);
     if (dataHora === null) break;
     ultimo = criarAgendamentoAz(config, {
-      chave: chaveIdempotenciaDoItem(item), atendente, dataHora, nome: contato.nome, telefone: `55${numero}`, cpf: item.cpf,
+      chave: daContabilidade ? `${chave}|cf${variacaoCpf}` : chave,
+      atendente,
+      dataHora,
+      nome: contato.nome,
+      telefone: `55${numero}`,
+      cpf: daContabilidade ? cpfFicticio(numero, variacaoCpf) : item.cpf,
     });
     if (ultimo.resultado === RESULTADOS_AZ.SUCESSO) {
       return {
@@ -276,6 +292,7 @@ const enviarItemFila = (config, indice, item, memoria, agora) => {
       recusados.add(dataHora);
       memoria.clear();
     }
+    if (ultimo.resultado === RESULTADOS_AZ.CPF_REPETIDO) variacaoCpf += 1;
   }
   const tentativas = item.tentativas + 1;
   if (ultimo.resultado === RESULTADOS_AZ.TRANSITORIO && tentativas < FILA.MAX_TENTATIVAS) {

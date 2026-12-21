@@ -25,33 +25,33 @@ No editor, crie um arquivo de script para cada `.gs` da pasta `apps-script/` (bo
 | `07_ModoTeste` | Modo teste (`teste.ativo`, `teste.deslocamento_dias`) | inc. 2 |
 | `08_Estado` | Acesso às abas da planilha "Portal NF · Estado" | inc. 2 (alterado no 11) |
 | `10_Cadastro` | Leitura e índice do cadastro | inc. 1 |
-| `11_Auth` | Login, "Quem está acessando?", desbloqueio | inc. 1 |
+| `11_Auth` | Login, "Quem está acessando?", desbloqueio | inc. 1 (alterado no 13) |
 | `12_Bloqueio` | Bloqueio após 3 falhas | inc. 1 |
-| `13_Sessao` | Sessão (token no servidor) | inc. 1 |
+| `13_Sessao` | Sessão (token no servidor) | inc. 1 (alterado no 13, só comentário) |
 | `14_Pacote` | Pacote cifrado do navegador (login e painel imediatos) | inc. 2 |
 | `15_Painel` | Painel do profissional | inc. 3 |
 | `20_Cronograma` | Cronograma do ciclo | inc. 0 |
 | `21_Ciclos` | Ciclo por área, publicação e estado | inc. 2 (alterado no 9 e no 11) |
 | `22_Valores` | Valores publicados | inc. 2 |
-| `23_Conferencia` | Conferência do relatório (estrutura, somas, vínculo, avisos) | inc. 2 (alterado no 10 e no 11) |
+| `23_Conferencia` | Conferência do relatório (estrutura, somas, vínculo, avisos) | inc. 2 (alterado no 10, no 11 e no 13) |
 | `24_Publicacao` | `gestao.conferir` e `gestao.ok` | inc. 2 (alterado no 9, no 10 e no 11) |
 | `25_Publicado` | Relação publicada (`gestao.publicado`) e liberação de novo envio pelo Admin (`gestao.liberarReenvio`) | inc. 11 |
-| `30_Nfs` | Envio da NF | inc. 4 (alterado no 9) |
+| `30_Nfs` | Envio da NF | inc. 4 (alterado no 9 e no 13) |
 | `31_Travamento` | Quarentena e trava | inc. 5 |
 | `32_Nomenclatura` | Nome do arquivo da NF | inc. 4 |
 | `33_RazaoCadastro` | Razão social das NFs aceitas na coluna B do cadastro | inc. 11 |
 | `40_Drive` | Pastas e arquivos no Drive | inc. 2 |
 | `41_PdfIndividual` | PDF individual de cada profissional | inc. 6 (alterado no 10) |
-| `50_Fila` | Fila de WhatsApp | inc. 7 (alterado no 9 e no 11) |
-| `51_AgendaZap` | Cliente do AgendaZap | inc. 7 (alterado no 11) |
-| `52_Rodadas` | Rodadas e enviador da fila | inc. 7 (alterado no 9 e no 11) |
+| `50_Fila` | Fila de WhatsApp | inc. 7 (alterado no 9 e no 11; no 13, só comentário) |
+| `51_AgendaZap` | Cliente do AgendaZap e CPF fictício da contabilidade | inc. 7 (alterado no 11 e no 13) |
+| `52_Rodadas` | Rodadas e enviador da fila | inc. 7 (alterado no 9, no 11 e no 13) |
 | `60_Email` | E-mails ao financeiro e alertas | inc. 8 (alterado no 12) |
-| `70_LogNegocio` | Logs na planilha "Portal NF · Logs" | inc. 1 (alterado no 9) |
+| `70_LogNegocio` | Logs na planilha "Portal NF · Logs" | inc. 1 (alterado no 9 e no 13) |
 | `71_LogTecnico` | Log técnico | inc. 0 |
 | `80_Gatilhos` | Gatilhos `onChange` e de tempo (1, 5 e 10 min) | inc. 1 (alterado no 2 e no 11) |
 | `81_Menu` | Menu "Portal NF" na planilha | inc. 1 |
 | `82_Instalacao` | `instalarPortal` | inc. 1 (alterado no 10 e no 11) |
-| `90_Testes` | Testes (`testarTudo`) | inc. 0 (alterado no 10 e no 11) |
+| `90_Testes` | Testes (`testarTudo`) | inc. 0 (alterado no 10, no 11 e no 13) |
 | `91_SimulacaoEmail` | Simulação do e-mail de atrasados (`simularEmailAtrasados`; só para `email.alerta`, não grava nada) | inc. 12 |
 
 Apague o `Código.gs` inicial e substitua o conteúdo do `appsscript.json` pelo do repositório (fuso `America/Sao_Paulo`, V8).
@@ -92,7 +92,7 @@ Depois de abrir de novo a planilha de configuração aparece o menu **Portal NF*
 
 Selecione **`testarTudo`** e clique em **Executar**.
 
-- Deu certo: o registro de execução termina com **`✅ 84/84 testes passaram`**.
+- Deu certo: o registro de execução termina com **`✅ 91/91 testes passaram`**.
 - Deu errado: cada falha aparece com **`❌`**, o caso e o valor esperado × obtido. Me envie essas linhas.
 
 O teste de bloqueio cria uma planilha temporária ("Portal NF · teste (apagar)") e a manda para a lixeira no fim. Os outros não tocam nas planilhas reais.
@@ -105,7 +105,7 @@ O teste de bloqueio cria uma planilha temporária ("Portal NF · teste (apagar)"
 
 ## 6. Testar o login no site
 
-- **Profissional:** https://nf-mediquo.vercel.app/ → CPF (+ código) e nascimento `ddmmaaaa` (+ código) → área, se tiver mais de uma → "Quem está acessando?". O login entra no `Log_{Área}` com Profissional/Contabilidade.
+- **Profissional:** https://nf-mediquo.vercel.app/ → CPF (+ código) e nascimento `ddmmaaaa` (+ código) → "Quem está acessando?". Quem está em mais de uma área vê todas no painel. O login entra no `Log_{Área}` (de cada área) com Profissional/Contabilidade.
 - **Gestão:** https://nf-mediquo.vercel.app/gestao/ → login da aba Gestão → escolha da área. O Admin vê a lista de CPFs bloqueados e desbloqueia com dois cliques.
 - **Bloqueio:** 3 tentativas erradas seguidas com um CPF do cadastro → "Acesso bloqueado. Procure a gestão." até um Admin desbloquear (tela de gestão ou menu da planilha).
 - **Configuração inválida:** apague um valor obrigatório em `Parametros` (ex.: `fila.inicio_diario`) → o login mostra "Sistema temporariamente indisponível." Desfaça e use *Portal NF → Recarregar configuração*.
@@ -159,6 +159,8 @@ Trocar o modelo de uma área é trocar uma célula em `Parametros` e usar *Porta
 - **Novo envio do relatório depois do OK:** na mesma vigência, a área de envio some e o servidor recusa a conferência e o OK ("…só com liberação de um Admin"). O Admin libera em **Relação publicada → Liberar novo envio** (dois cliques; até o prazo da NF). O próximo OK pede a justificativa, publica a versão seguinte e consome a liberação: um segundo reenvio precisa de nova liberação. Log_Gestão: `Liberação de reenvio` e `OK · Sucesso - reenvio vN (liberado por …)`.
 - **Relação publicada:** depois do OK, a gestão vê o que está valendo: geral (nome no relatório e no cadastro, total, ajustes, valor final) e individual (o mesmo bloco que o profissional vê, com o detalhe). Só entram os vinculados ao cadastro. Na conferência (antes do OK) continua só o geral.
 - **WhatsApp com 10 dígitos:** a conferência avisa "(fixo)" só no número do profissional (coluna D). O da contabilidade (coluna E) com 10 dígitos é aceito sem aviso; número com outra quantidade de dígitos continua com aviso "inválido" nas duas colunas.
+- **WhatsApp da contabilidade (coluna E):** no AgendaZap, cada CPF é de um cliente só, e o do profissional já é dele. Por isso a contabilidade é agendada como **`Contabilidade - {nome do profissional}`**, com o telefone dela e um **CPF fictício** gerado a partir desse telefone (sempre o mesmo, inclusive nos lembretes seguintes e quando ela atende vários profissionais). Se o AgendaZap disser que o CPF fictício já existe, o sistema tenta outro, até 3 vezes. Com "Ambos" e o **mesmo número** nas colunas D e E, sai uma mensagem só, para o profissional.
+- **Profissional em mais de uma área** (ex.: clínica geral que cobre ginecologia): cada área tem o seu relatório, valor, prazo, NF e quarentena. No painel aparece um bloco por área, com o nome da área em vermelho no botão de envio. Para cadastrar, **copie a linha inteira da pessoa** para a aba da outra área, com o **mesmo código (coluna I) e a mesma data de nascimento**: o login só abre as áreas em que os dois conferem (se forem diferentes, a conferência avisa). Faça isso antes do OK da área. NF enviada no botão errado, com o valor da outra área, é recusada sem quarentena, com a indicação do botão certo. Os lembretes de WhatsApp saem por área: com duas NFs pendentes, são dois.
 - **Razão social no cadastro:** a cada 5 minutos, as NFs **aceitas em produção** (não as do modo teste nem as de quarentena) preenchem a coluna B da aba da área no `dados_profissionais` com a razão social do prestador lida da NF. Só célula vazia é preenchida (o que alguém digitou fica); com várias NFs, vale a mais recente. Para corrigir uma razão, edite a célula: o sistema não a sobrescreve.
 - **Gestão reenviou a planilha** enquanto o profissional estava com a tela aberta: a NF conferida contra o valor antigo é recusada sem travar ("O valor do ciclo foi atualizado…"), o painel é relido e mostra o valor novo. Quem saiu do relatório vê "Sem valor a receber". Quem entrou ou mudou de valor recebe o WhatsApp "NF Disponível" da versão nova.
 - **PDF escaneado (lido por imagem)** com erro ou valor ilegível: recusado sem quarentena e sem trava, pedindo o PDF original. Só o PDF digital com erro vai para a quarentena.

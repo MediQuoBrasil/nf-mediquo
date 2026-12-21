@@ -1,5 +1,6 @@
 /**
- * @file Página do profissional (`/`): login → área / "Quem está acessando?" → painel → NF.
+ * @file Página do profissional (`/`): login → "Quem está acessando?" → painel → NF.
+ * Quem está em mais de uma área vê todas no painel, cada uma com o seu envio; toda ação leva a área.
  *
  * Rápido por padrão (pedido de desempenho):
  *  - o pacote cifrado (IndexedDB) abre o painel na hora, sem esperar o servidor;
@@ -12,9 +13,8 @@
 import { chamarApi } from './api-client.js';
 import criarSessaoStore from './sessao-store.js';
 import criarLoginView from './login-view.js';
-import criarQuemView from './quem-view.js';
-import criarPainelView from './painel-view.js';
-import criarNfUploadView from './nf-upload-view.js';
+import criarQuemView from './quem-view.js?v=13';
+import criarPainelView, { SITUACOES_COM_ENVIO } from './painel-view.js?v=13';
 import criarPacoteStore from './pacote/pacote-store.js';
 import { credencialCanonica } from './pacote/cripto.js';
 import { iniciarPagina, criarAlerta, mensagemDeFalha } from './pagina.js';
@@ -40,6 +40,17 @@ const CODIGOS_ESTADO_NF = Object.freeze([
 ]);
 const CODIGOS_SEM_SESSAO = Object.freeze(['SESSAO_INVALIDA', 'PROIBIDO']);
 const CODIGOS_CREDENCIAL = Object.freeze(['CREDENCIAL_INVALIDA', 'BLOQUEADO']);
+
+/**
+ * Outra área da pessoa, ainda sem NF, cujo valor final é o desta nota (NF enviada no botão errado).
+ * @param {AreaDoPainel[]} areas
+ * @param {string} atual Área do botão usado.
+ * @param {number} valorCentavos Valor do serviço lido da nota (0 = não lido).
+ * @returns {string} Nome da área ('' se nenhuma).
+ */
+const areaDoValor = (areas, atual, valorCentavos) => (valorCentavos > 0
+  ? areas.find((a) => a.area !== atual && !a.nf && !a.trava && a.valores?.valorFinalCentavos === valorCentavos)?.area ?? ''
+  : '');
 
 /**
  * sessionStorage tolerante (modo privado).
@@ -72,21 +83,23 @@ const iniciar = () => {
   const login = criarLoginView();
   const quem = criarQuemView();
   const painel = criarPainelView();
-  const upload = criarNfUploadView(painel.slotUpload());
 
-  /** @type {{conteudo: PainelPessoa|null, ciclos: Record<string, any>, area: string, quem: string, k: string, chave: string}} */
+  /** @type {{conteudo: PainelPessoa|null, ciclos: Record<string, any>, quem: string, k: string, chave: string}} */
   const estado = {
-    conteudo: null, ciclos: {}, area: '', quem: '', k: '', chave: '',
+    conteudo: null, ciclos: {}, quem: '', k: '', chave: '',
   };
   const relogio = { diferencaMs: 0, deslocamentoMs: 0, teste: false };
   /** @type {Promise<string>|null} Token do servidor (login em segundo plano). */
   let token = null;
   let pdfAquecido = false;
-  /** @type {'nf'|'cancelada'} Modo atual da dropzone (reconfigurar só quando muda, para não apagar o resultado). */
-  let modoUpload = 'nf';
 
   const agoraCiclo = () => Date.now() + relogio.diferencaMs + relogio.deslocamentoMs;
-  const areaAtual = () => estado.conteudo?.areas.find((a) => a.area === estado.area) ?? null;
+  /**
+   * Área do painel atual (o painel pode ter sido relido do servidor durante um envio).
+   * @param {string} nome
+   * @returns {AreaDoPainel|null}
+   */
+  const areaDoPainel = (nome) => estado.conteudo?.areas.find((a) => a.area === nome) ?? null;
 
   const usarPacote = (p) => {
     if (!p) return;
@@ -96,22 +109,16 @@ const iniciar = () => {
   };
 
   const render = () => {
-    const area = areaAtual();
-    if (!area || estado.quem === '') return;
-    const s = painel.mostrar({
+    if (!estado.conteudo || estado.conteudo.areas.length === 0 || estado.quem === '') return;
+    const situacoes = painel.mostrar({
       nome: estado.conteudo.nome,
       quem: estado.quem,
-      area,
-      ciclo: estado.ciclos[area.area],
+      areas: estado.conteudo.areas,
+      ciclos: estado.ciclos,
       agora: agoraCiclo(),
       teste: relogio.teste,
     });
-    const modo = s === 'TRAVADO' ? 'cancelada' : 'nf';
-    if (modo !== modoUpload) {
-      modoUpload = modo;
-      upload.configurar(modo, area.trava?.numero ?? '');
-    }
-    if (['TRAVADO', 'PENDENTE', 'PENDENTE_ATRASO'].includes(s) && !pdfAquecido) {
+    if (situacoes.some((s) => SITUACOES_COM_ENVIO.includes(s)) && !pdfAquecido) {
       pdfAquecido = true;
       const aquecer = () => import('pdfjs-dist').catch(() => { pdfAquecido = false; });
       if ('requestIdleCallback' in window) window.requestIdleCallback(aquecer); else setTimeout(aquecer, 300);
@@ -122,7 +129,7 @@ const iniciar = () => {
     tokenStore.limpar();
     local.limpar();
     Object.assign(estado, {
-      conteudo: null, area: '', quem: '', k: '', chave: '',
+      conteudo: null, quem: '', k: '', chave: '',
     });
     token = null;
     quem.fechar();
@@ -131,14 +138,12 @@ const iniciar = () => {
     if (mensagem) alerta.mostrar(mensagem);
   };
 
-  const salvarLocal = () => local.salvar({
-    k: estado.k, chave: estado.chave, area: estado.area, quem: estado.quem,
-  });
+  const salvarLocal = () => local.salvar({ k: estado.k, chave: estado.chave, quem: estado.quem });
 
   const irParaQuem = () => {
     login.mostrar(false);
     painel.fechar();
-    quem.abrir(estado.conteudo.areas.map((a) => a.area));
+    quem.abrir();
   };
 
   /**
@@ -196,15 +201,17 @@ const iniciar = () => {
 
   quem.aoEscolher(async (escolha) => {
     alerta.limpar();
-    estado.area = escolha.area;
-    estado.quem = escolha.quem;
+    estado.quem = escolha;
     salvarLocal();
     quem.fechar();
     render();
     const t = await (token ?? Promise.resolve(tokenStore.ler()));
     if (!t) return;
     try {
-      const resposta = await chamarApi('auth.quem', escolha, { sessao: t });
+      // Com mais de uma área, vai vazia: a sessão vale para todas e cada envio diz a sua.
+      const areas = estado.conteudo?.areas ?? [];
+      const dados = { area: areas.length === 1 ? areas[0].area : '', quem: escolha };
+      const resposta = await chamarApi('auth.quem', dados, { sessao: t });
       if (!resposta.ok && CODIGOS_SEM_SESSAO.includes(resposta.codigo)) voltarAoLogin(resposta.mensagem);
     } catch (erro) {
       log.warn('auth.quem sem resposta', { erro: String(erro) });
@@ -238,16 +245,17 @@ const iniciar = () => {
 
   /**
    * Recusa feita no navegador: registra no log da área (sem esperar).
+   * @param {string} area
    * @param {string} motivo
    * @param {string} [detalhe]
    */
-  const registrarRecusa = (motivo, detalhe = '') => {
+  const registrarRecusa = (area, motivo, detalhe = '') => {
     const t = tokenStore.ler();
-    if (t) chamarApi('prof.registrarRecusa', { motivo, detalhe }, { sessao: t }).catch(() => {});
+    if (t) chamarApi('prof.registrarRecusa', { area, motivo, detalhe }, { sessao: t }).catch(() => {});
   };
 
-  upload.aoEscolher(async (arquivo) => {
-    const area = areaAtual();
+  painel.aoEscolherArquivo(async (nomeArea, arquivo, upload) => {
+    const area = areaDoPainel(nomeArea);
     if (!area) return;
     alerta.limpar();
     if (!/\.pdf$/i.test(arquivo.name) || arquivo.size === 0 || arquivo.size > MAX_BYTES_NF) {
@@ -268,33 +276,44 @@ const iniciar = () => {
         log.error('falha ao ler a NF', erro);
         upload.resultado('erro', 'Não foi possível ler o PDF agora. Tente novamente.');
         const t = tokenStore.ler();
-        const falha = { tipoUpload: 'NF', etapa: 'leitura-pdf', codigo: String(erro?.code ?? erro?.name ?? 'erro') };
+        const falha = {
+          area: nomeArea, tipoUpload: 'NF', etapa: 'leitura-pdf', codigo: String(erro?.code ?? erro?.name ?? 'erro'),
+        };
         if (t) chamarApi('sistema.registrarFalha', falha, { sessao: t }).catch(() => {});
         return;
       }
       if (travado && analise.tipo !== 'cancelada') {
-        registrarRecusa('nao_cancelada');
+        registrarRecusa(nomeArea, 'nao_cancelada');
         upload.resultado('erro', 'Este arquivo não é uma NF cancelada.', [{
           rotulo: 'O que fazer', texto: `Envie o PDF da NF ${area.trava?.numero ?? ''} com a marca de cancelamento.`, erro: false,
         }]);
         return;
       }
       if (!travado && analise.tipo === 'cancelada') {
-        registrarRecusa('cancelada');
+        registrarRecusa(nomeArea, 'cancelada');
         upload.resultado('erro', 'Este PDF é de uma NF cancelada. Envie a nota válida.');
         return;
       }
       if (analise.tipo === 'nao_nfse') {
-        registrarRecusa('nao_nfse');
+        registrarRecusa(nomeArea, 'nao_nfse');
         upload.resultado('erro', 'O arquivo não parece uma NFS-e. Envie o PDF da nota fiscal de serviço.');
         return;
       }
       if (analise.tipo === 'revisar') {
-        registrarRecusa('revisar', analise.resumo.slice(0, 100));
+        registrarRecusa(nomeArea, 'revisar', analise.resumo.slice(0, 100));
         const texto = 'Não foi possível conferir a nota com segurança. '
           + 'Envie o PDF original gerado pela prefeitura (não escaneado).';
         upload.resultado('erro', texto, analise.checks
           .filter((c) => c.status === 'alerta').map((c) => ({ rotulo: c.label, texto: c.note || c.found, erro: false })));
+        return;
+      }
+      const outraArea = analise.frentes.includes('Valor')
+        ? areaDoValor(estado.conteudo?.areas ?? [], nomeArea, analise.metadados?.valorCentavos ?? 0) : '';
+      if (outraArea) {
+        registrarRecusa(nomeArea, 'outra_area');
+        upload.resultado('erro', `Esta nota parece ser de ${outraArea}, não de ${nomeArea}.`, [{
+          rotulo: 'O que fazer', texto: `O valor dela é o de ${outraArea}. Envie este arquivo no botão "NF de ${outraArea}".`, erro: false,
+        }]);
         return;
       }
       upload.progresso('Enviando…');
@@ -306,6 +325,7 @@ const iniciar = () => {
       const veredito = { cancelada: 'CANCELADA', erro: 'QUARENTENA', ok: 'ACEITA' }[analise.tipo];
       const erros = analise.tipo === 'erro' ? errosDaAnalise(analise) : [];
       const resposta = await chamarApi('prof.nf', {
+        area: nomeArea,
         veredito,
         frentes: analise.frentes,
         erros,
@@ -325,17 +345,18 @@ const iniciar = () => {
         return;
       }
       const d = /** @type {any} */ (resposta.dados);
+      const atual = areaDoPainel(nomeArea) ?? area;
       if (d.situacao === 'ACEITA') {
-        area.nf = { recebidaEm: Date.now() + relogio.diferencaMs, numero: d.numero, janela: d.janela };
+        atual.nf = { recebidaEm: Date.now() + relogio.diferencaMs, numero: d.numero, janela: d.janela };
         showToast('NF recebida.', 'success');
       } else if (d.situacao === 'QUARENTENA') {
         // Os erros ficam no painel (e voltam do servidor ao recarregar) até a NF cancelada chegar.
-        area.trava = {
+        atual.trava = {
           numero: d.numero, desde: Date.now(), frentes: analise.frentes, erros,
         };
         upload.resultado('erro', 'A NF ficou em quarentena. Veja acima o que está errado e o que fazer.');
       } else {
-        area.trava = null;
+        atual.trava = null;
         const aviso = `NF ${d.destravouNf} cancelada recebida. Agora envie a nota correta.`;
         upload.resultado('info', aviso);
         showToast(aviso, 'success');
@@ -372,7 +393,9 @@ const iniciar = () => {
       const conteudo = await pacotes.reabrir(salvo.k, salvo.chave);
       if (conteudo) {
         usarPacote(pacotes.atual());
-        Object.assign(estado, { conteudo, ...salvo });
+        Object.assign(estado, {
+          conteudo, k: salvo.k, chave: salvo.chave, quem: salvo.quem,
+        });
         if (estado.quem) render(); else irParaQuem();
       }
     }
@@ -384,7 +407,6 @@ const iniciar = () => {
       }
       const sessao = /** @type {any} */ (resposta.dados);
       if (sessao.etapa === 'ativa') {
-        estado.area = sessao.area;
         estado.quem = sessao.quem;
         await atualizarDoServidor();
       } else if (!estado.conteudo) {

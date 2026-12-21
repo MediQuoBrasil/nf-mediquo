@@ -16,7 +16,7 @@ Login, bloqueio por 3 tentativas e logs funcionam como na produção.
 | # | O que conferir | Como |
 |---|---|---|
 | 1 | Código novo no Apps Script | Os `.gs` novos e alterados colados (tabela do `CONFIGURACAO.md`: os marcados com "inc. 11" ou "alterado no 11"; dois arquivos novos, `25_Publicado` e `33_RazaoCadastro`) |
-| 2 | Estrutura e testes | Rodar `instalarPortal` e depois `testarTudo`. O registro termina com **✅ 85/85 testes passaram** |
+| 2 | Estrutura e testes | Rodar `instalarPortal` e depois `testarTudo`. O registro termina com **✅ 91/91 testes passaram** |
 | 3 | Implantação | **Implantar → Gerenciar implantações → ✏️ → Nova versão** (mantém a URL) |
 | 4 | Site atualizado | Abrir https://nf-mediquo.vercel.app/gestao/ com **Ctrl+F5**. Ao escolher a área, o texto da área de upload aparece |
 | 5 | Parâmetros | `teste.ativo = sim` e `teste.deslocamento_dias = 2`. Depois, **Portal NF → Recarregar configuração** |

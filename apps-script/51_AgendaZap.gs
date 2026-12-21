@@ -9,6 +9,8 @@
  * 99 reservas por horário (D15), então uma rodada cabe num horário.
  * Erros: rede, timeout, 5xx e 429 → transitório; horário recusado → tenta o seguinte (até 3);
  * outros 4xx ou `status != success` → permanente. Corpo da resposta só no log técnico.
+ * CPF é único por cliente no AgendaZap: a contabilidade (coluna E) nunca usa o CPF do profissional,
+ * e sim um CPF fictício gerado a partir do telefone dela (`cpfFicticio`).
  */
 
 /**
@@ -31,6 +33,7 @@ const RESULTADOS_AZ = Object.freeze({
   TRANSITORIO: 'TRANSITORIO',
   PERMANENTE: 'PERMANENTE',
   HORARIO: 'HORARIO',
+  CPF_REPETIDO: 'CPF_REPETIDO',
 });
 
 /**
@@ -108,6 +111,33 @@ const aplicarMascara = (valor, mascara) => {
     }
   }
   return saida;
+};
+
+/**
+ * Dígito verificador do CPF (módulo 11).
+ * @param {string} digitos 9 ou 10 dígitos.
+ * @returns {number}
+ */
+const digitoVerificadorCpf = (digitos) => {
+  const soma = [...digitos].reduce((acc, d, i) => acc + (Number(d) * (digitos.length + 1 - i)), 0);
+  const resto = (soma * 10) % 11;
+  return resto === 10 ? 0 : resto;
+};
+
+/**
+ * CPF fictício (matematicamente válido) para agendar uma contabilidade (pura).
+ * Sai do telefone: o mesmo telefone gera sempre o mesmo CPF, então os lembretes seguintes caem no
+ * mesmo cliente do AgendaZap, sem depender de serviço externo e sem guardar nada.
+ * @param {string} telefone Só dígitos.
+ * @param {number} variacao 0 na primeira tentativa; 1, 2… se o AgendaZap disser que o CPF já existe.
+ * @returns {string} 11 dígitos.
+ */
+const cpfFicticio = (telefone, variacao) => {
+  const hash = sha256Bytes(utf8Bytes(`contabilidade|${telefone}|${variacao}`));
+  const numero = hash.slice(0, 6).reduce((acc, b) => (acc * 256) + b, 0) % 1e9;
+  const base = String(numero).padStart(9, '0');
+  const primeiro = digitoVerificadorCpf(base);
+  return `${base}${primeiro}${digitoVerificadorCpf(`${base}${primeiro}`)}`;
 };
 
 /**
@@ -230,6 +260,9 @@ const criarAgendamentoAz = (config, pedido) => {
   }
   if (status === 0 || status === 429 || status >= 500) return { resultado: RESULTADOS_AZ.TRANSITORIO, motivo: `HTTP ${status}` };
   const mensagem = json && typeof json.message === 'string' ? json.message : JSON.stringify(json || {}).slice(0, 200);
+  if (/cpf\s+j[aá]\s+cadastrado/i.test(mensagem)) {
+    return { resultado: RESULTADOS_AZ.CPF_REPETIDO, motivo: `HTTP ${status}: ${mensagem}` };
+  }
   if (status === 409 || /hor[aá]rio|indispon|ocupad|conflit|lotad/i.test(mensagem)) {
     return { resultado: RESULTADOS_AZ.HORARIO, motivo: `HTTP ${status}: ${mensagem}` };
   }

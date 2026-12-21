@@ -1039,6 +1039,84 @@ const testesPosOk = () => {
   ]);
 };
 
+/* ───────────────────────── Contabilidade no AgendaZap e mais de uma área ───────────────────────── */
+
+/**
+ * Cadastro com uma pessoa em duas áreas (linhas iguais) e outra com o código diferente entre elas.
+ * @returns {IndiceCadastro}
+ */
+const indiceDuasAreasTeste = () => indexarCadastro([
+  {
+    nome: 'Clínica geral',
+    linhas: [linhaCad('Nina Teste', CPF_TESTE.CLINICA, '01/02/1990', '083'), linhaCad('Caio Teste', CPF_TESTE.PSIQ, '31/12/1970', '042')],
+  },
+  {
+    nome: 'Psiquiatria',
+    linhas: [linhaCad('Nina Teste', CPF_TESTE.CLINICA, '01/02/1990', '083'), linhaCad('Caio Teste', CPF_TESTE.PSIQ, '31/12/1970', '999')],
+  },
+], [...AREAS_TESTE]);
+
+/**
+ * @returns {ResultadoCaso[]}
+ */
+const testesContabilidadeEAreas = () => {
+  const indice = indiceDuasAreasTeste();
+  const cpfValido = (cpf) => /^\d{11}$/.test(cpf)
+    && digitoVerificadorCpf(cpf.slice(0, 9)) === Number(cpf[9])
+    && digitoVerificadorCpf(cpf.slice(0, 10)) === Number(cpf[10]);
+  const contabil = {
+    area: 'Clínica geral', nome: 'Ana Teste', lembrete: 'Ambos', telefonePro: '31999990000', telefoneContabilidade: '3133334444',
+  };
+  const indiceContabil = { pessoas: { [CPF_TESTE.CLINICA]: { cpf: CPF_TESTE.CLINICA, registros: [contabil], gestao: null } }, avisos: [] };
+  const item = (destino) => ({ cpf: CPF_TESTE.CLINICA, area: 'Clínica geral', destino });
+  const producao = { teste: { ativo: false, deslocamentoDias: 0 } };
+  const sessao = { areas: ['Clínica geral', 'Psiquiatria'], area: '' };
+  const ehRequisicaoInvalida = (e) => e.codigo === CODIGOS_ERRO.REQUISICAO_INVALIDA;
+
+  return rodarSuite('Contabilidade e mais de uma área', [
+    ['CPF fictício: válido, fixo por telefone e diferente a cada variação', () => {
+      afirmarIgual(`${digitoVerificadorCpf('123456789')}${digitoVerificadorCpf('1234567890')}`, '09', 'dígitos de 123.456.789-09');
+      const telefones = Array.from({ length: 50 }, (_, i) => `319${String(i).padStart(8, '0')}`);
+      const cpfs = telefones.flatMap((t) => [cpfFicticio(t, 0), cpfFicticio(t, 1)]);
+      afirmarIgual(cpfs.every(cpfValido), true, 'todos válidos');
+      afirmarIgual(new Set(cpfs).size, 100, 'sem repetição');
+      afirmarIgual(cpfFicticio(telefones[0], 0), cpfs[0], 'mesmo telefone, mesmo CPF');
+    }],
+    ['Contabilidade: nome "Contabilidade - {nome}" e o telefone dela; profissional sem prefixo', () => {
+      const pro = contatoDoItem(producao, indiceContabil, item('D'));
+      const contabilidade = contatoDoItem(producao, indiceContabil, item('E'));
+      afirmarIgual(`${pro.nome}|${pro.numero}`, 'Ana Teste|31999990000', 'profissional');
+      afirmarIgual(`${contabilidade.nome}|${contabilidade.numero}`, 'Contabilidade - Ana Teste|3133334444', 'contabilidade');
+    }],
+    ['Mesmo telefone nas colunas D e E: uma mensagem só, para o profissional', () => {
+      const destinos = telefonesDoRegistro({ ...contabil, telefoneContabilidade: contabil.telefonePro }).map((t) => t.destino).join('');
+      afirmarIgual(destinos, 'D', 'destinos');
+    }],
+    ['Duas áreas: a mesma credencial abre as duas, num registro só do pacote', () => {
+      const painel = {
+        ciclos: {}, valores: [], nfs: [], travas: new Map(),
+      };
+      const itens = itensPacoteProf(producao, indice, painel).filter((i) => i.credencial.startsWith(CPF_TESTE.CLINICA));
+      afirmarIgual(itens.length, 1, 'registros');
+      afirmarIgual(itens[0].conteudo.areas.map((a) => a.area).join('|'), 'Clínica geral|Psiquiatria', 'áreas');
+    }],
+    ['Área da ação: só as da sessão; sem área, a escolhida no login', () => {
+      afirmarIgual(areaDaAcao({ area: 'Psiquiatria' }, sessao), 'Psiquiatria', 'informada');
+      afirmarLanca(() => areaDaAcao({ area: 'Psicologia' }, sessao), ehRequisicaoInvalida, 'área de outra pessoa');
+      afirmarLanca(() => areaDaAcao({}, sessao), ehRequisicaoInvalida, 'duas áreas sem dizer qual');
+      afirmarIgual(areaDaAcao({}, { areas: ['Psicologia'], area: 'Psicologia' }), 'Psicologia', 'página antiga, uma área');
+    }],
+    ['Conferência avisa código diferente entre as áreas da mesma pessoa', () => {
+      const aviso = (cpf) => {
+        const pessoa = buscarPessoa(indice, cpf);
+        return avisoCredencialDiferente(pessoa, pessoa.registros[0], 'X');
+      };
+      afirmarIgual(aviso(CPF_TESTE.CLINICA), null, 'linhas iguais');
+      afirmarIgual(aviso(CPF_TESTE.PSIQ).codigo, 'CREDENCIAL_DIFERENTE', 'código diferente');
+    }],
+  ]);
+};
+
 /* ───────────────────────── Entrada ───────────────────────── */
 
 /**
@@ -1061,6 +1139,7 @@ function testarTudo() {
     ...testesCasosDeBorda(),
     ...testesModelosV2V3(),
     ...testesPosOk(),
+    ...testesContabilidadeEAreas(),
   ];
   const falhas = resultados.filter((r) => !r.ok);
   falhas.forEach((f) => console.error(`❌ [${f.suite}] ${f.caso} → ${f.erro}`));

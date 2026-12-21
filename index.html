@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700&family=Outfit:wght@500;600;700&display=swap">
-  <link rel="stylesheet" href="/assets/css/style.css">
+  <link rel="stylesheet" href="/assets/css/style.css?v=13">
   <script type="importmap">
 {
   "imports": {
@@ -29,7 +29,7 @@
   <link rel="modulepreload" href="/assets/js/portal/pacote/pacote-store.js">
   <link rel="modulepreload" href="/assets/js/portal/pacote/cripto.js">
   <link rel="modulepreload" href="/assets/js/portal/api-client.js">
-  <script type="module" src="/assets/js/portal/app-profissional.js"></script>
+  <script type="module" src="/assets/js/portal/app-profissional.js?v=13"></script>
 </head>
 <body>
 
@@ -68,10 +68,6 @@
     </section>
 
     <section class="card form-card" id="telaQuem" aria-labelledby="tituloQuem" hidden>
-      <div id="blocoArea" hidden>
-        <h2 class="section-title">Área</h2>
-        <div class="tab-toggle" id="areasQuem" role="group" aria-label="Área"></div>
-      </div>
       <h2 class="section-title" id="tituloQuem">Quem está acessando?</h2>
       <div class="choice-stack" id="opcoesQuem"></div>
     </section>
@@ -85,11 +81,7 @@
         <button type="button" class="btn btn-outline btn-sm" id="btnSair">Sair</button>
       </div>
       <p class="faixa-teste" id="faixaTeste" hidden>MODO TESTE</p>
-      <h2 class="section-title painel-titulo" id="painelTitulo"></h2>
-      <p class="session-sub" id="painelTexto"></p>
-      <div id="painelErros" hidden></div>
-      <div class="painel-upload" id="painelUpload" hidden></div>
-      <div id="painelValores"></div>
+      <div id="painelAreas"></div>
     </section>
 
   </main>

@@ -1,6 +1,7 @@
 /**
  * @file Envio da NF (dropzone): escolhe o PDF, mostra o progresso da leitura e o resultado.
  * A regra fica em app-profissional.js e em validation/nf-pipeline.js; aqui só a tela.
+ * Quem está em mais de uma área tem um envio por área, com o nome da área em vermelho no botão.
  */
 
 import { createEl } from '../ui/dom.js';
@@ -24,16 +25,20 @@ import { createEl } from '../ui/dom.js';
 /**
  * Monta a dropzone dentro do slot.
  * @param {HTMLElement} slot
+ * @param {{id: string, area: string}} opcoes `id` do campo (único na página); `area` destacada
+ *   em vermelho no botão ('' = sem destaque, para quem tem uma área só).
  * @returns {NfUploadView}
  */
-const criarNfUploadView = (slot) => {
+const criarNfUploadView = (slot, { id, area }) => {
+  const daNf = area ? `da NF de ${area}` : 'da NF';
   const input = /** @type {HTMLInputElement} */ (createEl('input', {
-    className: 'sr-only', attrs: { type: 'file', accept: 'application/pdf,.pdf', id: 'arquivoNf' },
+    className: 'sr-only', attrs: { type: 'file', accept: 'application/pdf,.pdf', id },
   }));
-  const titulo = createEl('span', { className: 'dropzone-title', text: 'Arraste o PDF da NF ou clique para escolher' });
+  const destaque = area ? createEl('span', { className: 'dropzone-area', text: `NF de ${area}` }) : null;
+  const titulo = createEl('span', { className: 'dropzone-title', text: `Arraste o PDF ${daNf} ou clique para escolher` });
   const dica = createEl('span', { className: 'dropzone-hint', text: 'PDF original da prefeitura, até 4 MB.' });
   const zona = createEl('label', {
-    className: 'dropzone', attrs: { for: 'arquivoNf', tabindex: '0' }, children: [titulo, dica],
+    className: `dropzone${area ? ' dropzone-destacada' : ''}`, attrs: { for: id, tabindex: '0' }, children: [destaque, titulo, dica],
   });
   const status = createEl('p', { className: 'progress-text', attrs: { 'aria-live': 'polite' } });
   const saida = createEl('div', { className: 'nf-resultado', attrs: { 'aria-live': 'polite' } });
@@ -64,7 +69,7 @@ const criarNfUploadView = (slot) => {
     configurar: (modo, numeroTrava = '') => {
       titulo.textContent = modo === 'cancelada'
         ? `Envie o PDF da NF ${numeroTrava} cancelada`
-        : 'Arraste o PDF da NF ou clique para escolher';
+        : `Arraste o PDF ${daNf} ou clique para escolher`;
       status.textContent = '';
     },
     aoEscolher: (novo) => { tratador = novo; },

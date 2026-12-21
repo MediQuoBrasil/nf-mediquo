@@ -341,7 +341,7 @@ const salvarNfComPlanilha = (config, pasta, envio, nomeArquivo, gravarPlanilha) 
 };
 
 /**
- * `prof.nf`.
+ * `prof.nf`. A área vem no pedido e é conferida contra a sessão.
  * @param {Record<string, unknown>} dados
  * @param {ContextoAcao & ContextoAutenticado} contexto
  * @returns {Record<string, unknown>}
@@ -349,7 +349,8 @@ const salvarNfComPlanilha = (config, pasta, envio, nomeArquivo, gravarPlanilha) 
  */
 const acaoEnviarNf = (dados, contexto) => {
   const { sessao, config } = contexto;
-  const { area, cpf, quem } = sessao;
+  const { cpf, quem } = sessao;
+  const area = areaDaAcao(dados, sessao);
   const envio = lerEnvioNf(dados);
   const sha256 = bytesParaHex(bytesSemSinal(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, envio.bytes)));
   const instanteCiclo = instanteDoCiclo(config, contexto.instante);
@@ -497,12 +498,13 @@ const motivosRecusa = () => Object.freeze({
   nao_nfse: RESULTADOS_UPLOAD.NAO_NFSE,
   nao_cancelada: RESULTADOS_UPLOAD.NAO_CANCELADA,
   cancelada: RESULTADOS_UPLOAD.CANCELADA_SEM_TRAVA,
+  outra_area: RESULTADOS_UPLOAD.OUTRA_AREA,
   revisar: 'Recusado - revisar',
 });
 
 /**
  * `prof.registrarRecusa`: o navegador recusou o arquivo (não chega a ser enviado).
- * @param {Record<string, unknown>} dados `{motivo, detalhe}`.
+ * @param {Record<string, unknown>} dados `{area, motivo, detalhe}`.
  * @param {ContextoAcao & ContextoAutenticado} contexto
  * @returns {{registrado: true}}
  */
@@ -513,7 +515,7 @@ const acaoRegistrarRecusaNf = (dados, contexto) => {
   const detalhe = textoLimpo(dados.detalhe, 120);
   const resultado = motivo === 'revisar' && detalhe ? `${MOTIVOS_RECUSA.revisar} (${detalhe})` : MOTIVOS_RECUSA[motivo];
   const { sessao } = contexto;
-  registrarUploadArea(contexto.config, sessao.area, {
+  registrarUploadArea(contexto.config, areaDaAcao(dados, sessao), {
     quem: sessao.quem, resultado, nome: sessao.nome, cpf: sessao.cpf, cid: contexto.cid, instante: contexto.instante,
   });
   return { registrado: true };
@@ -521,7 +523,7 @@ const acaoRegistrarRecusaNf = (dados, contexto) => {
 
 /**
  * `sistema.registrarFalha`: falha técnica no navegador (biblioteca, leitura).
- * @param {Record<string, unknown>} dados `{tipoUpload, etapa, codigo, tentativas}`.
+ * @param {Record<string, unknown>} dados `{area, tipoUpload, etapa, codigo, tentativas}`.
  * @param {ContextoAcao & ContextoAutenticado} contexto
  * @returns {{registrado: true}}
  */
@@ -529,7 +531,7 @@ const acaoRegistrarFalhaNavegador = (dados, contexto) => {
   const { sessao } = contexto;
   registrarFalhaSistema(contexto.config, {
     tipoUpload: dados.tipoUpload === 'Planilha' ? 'Planilha' : 'NF',
-    area: sessao.tipo === 'prof' ? sessao.area : (sessao.areas.find((a) => a === dados.area) || ''),
+    area: sessao.areas.find((a) => a === dados.area) || sessao.area,
     quem: sessao.tipo === 'prof' ? sessao.quem : 'Gestão',
     nome: sessao.nome,
     etapa: textoLimpo(dados.etapa, 60) || 'navegador',

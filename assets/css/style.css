@@ -903,6 +903,27 @@ body::before {
 .painel-upload { margin: 16px 0; }
 #telaPainel[data-estado="atraso"] { border-color: var(--color-danger); box-shadow: 0 0 0 1px var(--color-danger-soft); }
 #telaPainel[data-estado="atraso"] .painel-titulo { color: var(--color-danger); }
+/* Mais de uma área no painel: um bloco por área, com o nome em vermelho no botão de envio */
+.area-bloco-destacado {
+  margin-top: 1.25rem;
+  padding: 1.25rem;
+  border: 1px solid var(--color-border-hover);
+  border-radius: var(--radius-md);
+}
+.area-bloco-destacado[data-estado="atraso"] { border-color: var(--color-danger); }
+.area-bloco-destacado[data-estado="atraso"] .painel-titulo { color: var(--color-danger); }
+.area-nome { margin: 0; font-family: var(--font-display); font-size: 1.35rem; font-weight: 700; color: var(--color-text); }
+.dropzone-destacada { border-color: var(--color-danger); }
+.dropzone-area {
+  margin-bottom: 0.4rem;
+  padding: 0.35rem 1rem;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: #fff;
+  background: #d1304d;
+  border-radius: var(--radius-sm);
+}
 .valores { margin-top: 16px; }
 .valor-rotulo { margin: 0; color: var(--color-text-muted); font-size: 0.85rem; }
 .valor-final { margin: 2px 0 6px; font-family: var(--font-display); font-size: 2rem; font-weight: 700; color: var(--color-text); }

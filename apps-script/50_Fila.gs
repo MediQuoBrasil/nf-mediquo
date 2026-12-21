@@ -8,6 +8,7 @@
  * Chave do item: `{ciclo}|{CPF}|{D/E}|{tipo}|{rodada}` (o ciclo já traz a área).
  * `Idempotency-Key` no AgendaZap: chave do item + `|{criadoEm em ms}` (`chaveIdempotenciaDoItem`),
  * para que um item recriado depois de apagar a fila (reset do teste) não caia no cache de 24 h.
+ * Na contabilidade (destino E) a chave ainda ganha `|cf{n}` (variação do CPF fictício, ver 52_Rodadas.gs).
  * O telefone não fica na fila: o enviador lê o cadastro na hora. Só quando o item termina em
  * `ERRO` depois de tentar, o telefone e o nome usados vão para as colunas R e S (achar a falha).
  */

@@ -169,6 +169,7 @@ const RESULTADOS_UPLOAD = Object.freeze({
   FORA_DO_PRAZO: 'Recusado - envio fechado',
   SEM_VALOR: 'Recusado - sem valor no ciclo',
   VALOR_MUDOU: 'Recusado - valor desatualizado',
+  OUTRA_AREA: 'Recusado - NF de outra área',
 });
 
 /**

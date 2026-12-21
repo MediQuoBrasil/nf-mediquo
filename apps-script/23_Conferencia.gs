@@ -383,6 +383,8 @@ const vincularNomes = (nomesRelatorio, area, modelo, pessoas, dePara) => {
 /**
  * Telefones que recebem WhatsApp, pela coluna F (Profissional / Contabilidade / Ambos).
  * Texto na coluna E ("Contabilidade nunca emite…") = sem número da contabilidade.
+ * Com "Ambos" e o mesmo número nas duas colunas, sai uma mensagem só, para o profissional (o cliente
+ * do AgendaZap é o telefone: um segundo agendamento trocaria o nome e o CPF dele pelos da contabilidade).
  * @param {RegistroArea} registro
  * @returns {TelefoneDestino[]}
  */
@@ -390,7 +392,8 @@ const telefonesDoRegistro = (registro) => {
   const lembrete = normalizarNomeComparacao(registro.lembrete);
   const destinos = [];
   if (lembrete === 'PROFISSIONAL' || lembrete === 'AMBOS' || lembrete === '') destinos.push(['D', registro.telefonePro]);
-  if ((lembrete === 'CONTABILIDADE' || lembrete === 'AMBOS') && registro.telefoneContabilidade !== '') {
+  const mesmoNumero = destinos.length > 0 && registro.telefoneContabilidade === registro.telefonePro;
+  if ((lembrete === 'CONTABILIDADE' || lembrete === 'AMBOS') && registro.telefoneContabilidade !== '' && !mesmoNumero) {
     destinos.push(['E', registro.telefoneContabilidade]);
   }
   return destinos.map(([destino, numero]) => ({
@@ -411,6 +414,27 @@ const avisoDoTelefone = (t, nome) => {
     return { codigo: 'TELEFONE_FIXO', profissional: nome, mensagem: `WhatsApp ${t.destino} com 10 dígitos (fixo)` };
   }
   return null;
+};
+
+/**
+ * Aviso para quem está em mais de uma área com código ou nascimento diferente entre as linhas (pura):
+ * o login abre só as áreas em que a credencial confere, então as linhas precisam ser iguais.
+ * @param {PessoaCadastro} pessoa
+ * @param {RegistroArea} registro Da área do relatório.
+ * @param {string} nome Nome no relatório.
+ * @returns {AvisoConferencia|null}
+ */
+const avisoCredencialDiferente = (pessoa, registro, nome) => {
+  const areas = pessoa.registros
+    .filter((r) => r.nascimento !== registro.nascimento || r.codigo !== registro.codigo)
+    .map((r) => r.area);
+  if (areas.length === 0) return null;
+  return {
+    codigo: 'CREDENCIAL_DIFERENTE',
+    profissional: nome,
+    mensagem: `Também está em ${joinPtBr(areas)} com outro código ou nascimento: no login só uma das áreas vai aparecer. `
+      + 'Deixe as linhas iguais no cadastro',
+  };
 };
 
 /* ───────────────────────── Conferência ───────────────────────── */
@@ -452,6 +476,8 @@ const conferirRelatorio = (relatorio, indice, config, ciclo) => {
       const aviso = avisoDoTelefone(t, nome);
       if (aviso) avisos.push(aviso);
     });
+    const credencial = avisoCredencialDiferente(buscarPessoa(indice, pessoa.cpf), pessoa.registro, nome);
+    if (credencial) avisos.push(credencial);
   });
   const vinculados = new Set(cpfs.filter(Boolean));
   pessoas.filter((p) => !vinculados.has(p.cpf)).forEach((p) => avisos.push({
