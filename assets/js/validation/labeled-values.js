@@ -7,7 +7,9 @@
  *  2. a coluna seguinte da mesma linha ("Retenções Federais | 27,39");
  *  3. a linha de baixo, na coluna que ocupa a mesma faixa horizontal do
  *     rótulo (layouts em grade: DANFSe Nacional, Prefeitura de Santos,
- *     Uberaba...). Casar pela posição — e não pela ordem das colunas — evita
+ *     Uberaba...); sem sobreposição (rótulo curto à esquerda e valor à direita da
+ *     célula, como na Prefeitura de BH), vale o valor contido na coluna do rótulo.
+ *     Casar pela posição — e não pela ordem das colunas — evita
  *     erro quando uma célula está vazia ou o título da seção ocupa a 1ª coluna.
  *     Exceção: no OCR as posições são aproximadas (caracteres) e "escorregam"
  *     entre linhas; ali vale a mesma ordem de coluna e, na falta dela, a posição.
@@ -57,6 +59,16 @@ const segmentUnder = (row, span) => row.segments.reduce(
 ).segment;
 
 /**
+ * Coluna da linha contida entre o início do rótulo e o início do rótulo seguinte.
+ * @param {TextRow} row
+ * @param {number} x0      Início do rótulo.
+ * @param {number} nextX0  Início do rótulo seguinte (`Infinity` no último).
+ * @returns {TextSegment|null}
+ */
+const segmentWithin = (row, x0, nextX0) => row.segments
+  .find((segment) => segment.x0 >= x0 && segment.x1 <= nextX0) ?? null;
+
+/**
  * Procura o valor de uma ocorrência de rótulo (mesma coluna → coluna seguinte → linha de baixo).
  * @template T
  * @param {ReadonlyArray<TextRow>} rows
@@ -93,7 +105,7 @@ const valueAfterLabel = (rows, rowIndex, segmentIndex, match, parse) => {
     if (!below) return null;
     const cell = rows[rowIndex].fromOcr
       ? below.segments[segmentIndex] ?? segmentUnder(below, span)
-      : segmentUnder(below, span);
+      : segmentUnder(below, span) ?? segmentWithin(below, span.x0, nextColumn?.x0 ?? Infinity);
     // A primeira linha com algo sob o rótulo decide (valor ou outro rótulo).
     if (cell) return tryText(cell.text);
   }

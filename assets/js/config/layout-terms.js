@@ -133,6 +133,8 @@ export const TOMADOR_NOT_IDENTIFIED = /\bNAO\s+IDENTIFICADO\b|\bCONSUMIDOR\s+FIN
  * @property {Readonly<Record<string, number>>} competencia  Palavras-chave de competência e
  *                                                     seu peso (maior = mais específica).
  *                                                     As demais palavras-chave indicam emissão.
+ * @property {RegExp} combined        Rótulo único "Competência/Emissão" (Prefeitura de BH): lido só como
+ *                                    competência; a emissão vem de "Data de Geração da NFS-e".
  * @property {RegExp} otherDocument   Emissão de outro documento (DPS/RPS), não da NFS-e.
  *                                    Testado no texto logo APÓS a palavra-chave.
  * @property {RegExp} notADate        "Local/Município de emissão" — não é data.
@@ -145,12 +147,13 @@ export const TOMADOR_NOT_IDENTIFIED = /\bNAO\s+IDENTIFICADO\b|\bCONSUMIDOR\s+FIN
  * Vocabulário dos rótulos de data (competência × emissão da NFS-e).
  * Cobre, entre outros: "Competência da NFS-e", "Competência", "Data de
  * competência", "Data do fato gerador", "Data e Hora da emissão da NFS-e",
- * "Emissão da NFS-e", "Data de emissão", "Emitida em".
+ * "Emissão da NFS-e", "Data de emissão", "Emitida em", "Data de Geração da NFS-e".
  * Cada ocorrência de palavra-chave conta como um rótulo de data.
  * @type {Readonly<DateLabelTerms>}
  */
 export const DATE_LABEL_TERMS = Object.freeze({
-  keywords: /\b(?:COMPETENCIA|FATO GERADOR|EMISSAO|EMITIDA EM)\b/g,
+  keywords: /\b(?:COMPETENCIA|FATO GERADOR|EMISSAO|EMITIDA EM|GERACAO(?= DA NFS))\b/g,
+  combined: /\bCOMPETENCIA\s*\/\s*EMISSAO\b/g,
   competencia: Object.freeze({ COMPETENCIA: 2, 'FATO GERADOR': 1 }),
   otherDocument: /^\s*(?:(?:DA|DO|DE)\s+)?(?:DPS|RPS)\b/,
   notADate: /\b(?:LOCAL|MUNICIPIO|CIDADE)\s+(?:(?:DA|DE)\s+)?$/,
@@ -184,7 +187,7 @@ export const VALUE_LABELS = Object.freeze({
     labels: Object.freeze([
       'VALOR DO SERVICO', 'VALOR DOS SERVICOS', 'VALOR DA OPERACAO SERVICO', 'VALOR DA OPERACAO',
       'VALOR BRUTO', 'VALOR TOTAL DO SERVICO', 'VALOR TOTAL DOS SERVICOS', 'VALOR TOTAL DA NOTA',
-      'VALOR TOTAL DA NFS E', 'VALOR TOTAL DA NFSE', 'VALOR DA NOTA',
+      'VALOR TOTAL DA NFS E', 'VALOR TOTAL DA NFSE', 'VALOR DA NOTA', 'VL TOTAL DOS SERVICOS',
     ]),
     exclude: /LIQUIDO|APROXIMADO|\bIBS\b|\bCBS\b|DEDUC|DESCONTO/,
   }),

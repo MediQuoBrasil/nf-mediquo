@@ -15,7 +15,9 @@
  * Aprovação automática:
  *  - DANFSe com "Descrição Contrib. Sociais - Retidas: 0 - PIS/COFINS/CSLL
  *    Não Retidos" (regra da MediQuo, vale para qualquer prestador);
- *  - prestador optante do Simples Nacional sem retenção ("não se aplica").
+ *  - prestador optante do Simples Nacional sem retenção ("não se aplica");
+ *  - NFS-e da Prefeitura de BH com PIS, COFINS e CSLL zerados: equivale ao
+ *    "0 - PIS/COFINS/CSLL Não Retidos" do DANFSe (o layout não informa o regime).
  * Em leitura por OCR, divergências viram "alerta" (o OCR pode trocar dígitos).
  */
 
@@ -27,7 +29,7 @@ import {
 import {
   applyRate, centsOf, formatBasisPoints, formatEffectiveRate, formatMoney, parseMoney,
 } from '../core/money-utils.js';
-import { toUpperAscii } from '../core/text-utils.js';
+import { toCleanText, toUpperAscii } from '../core/text-utils.js';
 import { findLabeledValue } from './labeled-values.js';
 import { detectSimplesNacional } from './simples-nacional.js';
 
@@ -48,6 +50,13 @@ import { detectSimplesNacional } from './simples-nacional.js';
  * @property {RetentionRate} rate
  * @property {MoneyCell|null} cell   `null` = campo não localizado na nota.
  */
+
+/**
+ * NFS-e da Prefeitura de BH (texto limpo do documento). Este layout não informa o
+ * regime do prestador (Simples Nacional).
+ * @type {RegExp}
+ */
+const LAYOUT_PREFEITURA_BH = /\bPREFEITURA MUNICIPAL DE BELO HORIZONTE\b.*\bVL TOTAL DOS SERVICOS\b/;
 
 const FULL_RULE = 'PIS 0,65%, COFINS 3%, CSLL 1% e IRRF 1,5% (total 6,15%)';
 
@@ -158,6 +167,18 @@ export const checkRetencoesFederais = ({ rows, isOcr }) => {
       'Não se aplica (Simples Nacional)',
       'Sem retenção',
       'Prestador optante do Simples Nacional: não há retenção de PIS, COFINS, CSLL e IRRF.',
+    )];
+  }
+
+  const contribsZeradas = separateContribs.every((reading) => reading.cell?.kind === 'valor');
+  if (!hasRetention && contribsZeradas
+    && LAYOUT_PREFEITURA_BH.test(toCleanText(rows.map((row) => row.text).join(' ')))) {
+    return [makeResult(
+      TOTAL_RETENCOES,
+      'ok',
+      'Aprovada (PIS/COFINS/CSLL não retidos)',
+      'Sem retenção',
+      'NFS-e da Prefeitura de BH com PIS, COFINS e CSLL zerados: aprovada na análise de impostos.',
     )];
   }
 

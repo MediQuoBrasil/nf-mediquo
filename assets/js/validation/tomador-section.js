@@ -60,12 +60,23 @@ const expandAbbreviations = (cleanText) => ADDRESS_ABBREVIATIONS
   .reduce((text, [pattern, replacement]) => text.replace(pattern, replacement), cleanText);
 
 /**
+ * "Tomador" sozinho como VALOR do campo da linha de cima ("Responsável pela
+ * Retenção", na NFS-e da Prefeitura de BH) não abre a seção do tomador.
+ * @param {ReadonlyArray<string>} cleanLines
+ * @param {number} index
+ * @returns {boolean}
+ */
+const isRetentionFieldValue = (cleanLines, index) => cleanLines[index] === 'TOMADOR'
+  && SECTION_START_EXCLUSIONS.test(cleanLines[index - 1] ?? '');
+
+/**
  * Encontra início e fim da seção do tomador.
  * @param {ReadonlyArray<string>} cleanLines
  * @returns {SectionLocation}
  */
 export const locateTomadorSection = (cleanLines) => {
-  const start = cleanLines.findIndex((line) => !SECTION_START_EXCLUSIONS.test(line)
+  const start = cleanLines.findIndex((line, index) => !SECTION_START_EXCLUSIONS.test(line)
+    && !isRetentionFieldValue(cleanLines, index)
     && SECTION_START_PATTERNS.some((pattern) => pattern.test(line)));
   if (start === -1) {
     return {

@@ -94,7 +94,7 @@ const classifyKeyword = (keyword, before, after) => {
  * @returns {DateLabel[]}
  */
 const extractLabels = (rawText) => {
-  const text = toCleanText(rawText);
+  const text = toCleanText(rawText.replace(DATE_LABEL_TERMS.combined, 'COMPETENCIA'));
   const matches = [...text.matchAll(DATE_LABEL_TERMS.keywords)];
   return matches.map((match, index) => {
     const start = match.index ?? 0;
