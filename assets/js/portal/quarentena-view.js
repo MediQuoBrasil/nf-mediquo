@@ -51,7 +51,7 @@ const TEXTO_DA_FRENTE = Object.freeze({
   },
   Impostos: {
     titulo: 'Erro nos impostos federais retidos',
-    explicacao: `Alguns impostos federais precisam estar retidos na nota. Eles são calculados sobre o valor do serviço: ${REGRA_IMPOSTOS}`,
+    explicacao: `Os impostos federais retidos na nota precisam ter o valor correto. Eles são calculados sobre o valor do serviço: ${REGRA_IMPOSTOS}`,
   },
   ISS: {
     titulo: `Erro de ISS não retido para ${ISS_RETENTION_CITY.display}`,

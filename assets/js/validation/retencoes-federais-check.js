@@ -6,18 +6,20 @@
  *   Ex.: NF de R$ 1.000,00 → 6,50 · 30,00 · 10,00 · 15,00 · total 61,50
  *
  * A nota pode trazer os tributos separados ou só a retenção somada:
- *  - Separados: cada tributo destacado tem de bater com a sua alíquota, e os
- *    quatro precisam estar presentes. O DANFSe Nacional agrupa PIS+COFINS+CSLL
- *    em "Contribuições Sociais - Retidas" (4,65%) — aceito como equivalente.
+ *  - Separados: cada tributo destacado tem de bater com a sua alíquota. O DANFSe
+ *    Nacional ("Contribuições Sociais - Retidas") e a Prefeitura de Uberaba
+ *    ("PIS/COFINS/CSLL Retido") agrupam PIS+COFINS+CSLL (4,65%) — aceito como equivalente.
  *  - Somados: o total ("Retenções Federais") tem de bater 6,15%.
  *  - Havendo os dois, ambos são conferidos.
+ *
+ * Não retido (regra da MediQuo): a nota é aceita como está. Vale para a nota inteira ou
+ * para um dos dois grupos, PIS/COFINS/CSLL ou IRRF. Dentro de PIS/COFINS/CSLL, reter só
+ * parte dos tributos é erro.
  *
  * Aprovação automática:
  *  - DANFSe com "Descrição Contrib. Sociais - Retidas: 0 - PIS/COFINS/CSLL
  *    Não Retidos" (regra da MediQuo, vale para qualquer prestador);
- *  - prestador optante do Simples Nacional sem retenção ("não se aplica");
- *  - NFS-e da Prefeitura de BH com PIS, COFINS e CSLL zerados: equivale ao
- *    "0 - PIS/COFINS/CSLL Não Retidos" do DANFSe (o layout não informa o regime).
+ *  - prestador optante do Simples Nacional sem retenção ("não se aplica").
  * Em leitura por OCR, divergências viram "alerta" (o OCR pode trocar dígitos).
  */
 
@@ -29,7 +31,7 @@ import {
 import {
   applyRate, centsOf, formatBasisPoints, formatEffectiveRate, formatMoney, parseMoney,
 } from '../core/money-utils.js';
-import { toCleanText, toUpperAscii } from '../core/text-utils.js';
+import { toUpperAscii } from '../core/text-utils.js';
 import { findLabeledValue } from './labeled-values.js';
 import { detectSimplesNacional } from './simples-nacional.js';
 
@@ -50,15 +52,6 @@ import { detectSimplesNacional } from './simples-nacional.js';
  * @property {RetentionRate} rate
  * @property {MoneyCell|null} cell   `null` = campo não localizado na nota.
  */
-
-/**
- * NFS-e da Prefeitura de BH (texto limpo do documento). Este layout não informa o
- * regime do prestador (Simples Nacional).
- * @type {RegExp}
- */
-const LAYOUT_PREFEITURA_BH = /\bPREFEITURA MUNICIPAL DE BELO HORIZONTE\b.*\bVL TOTAL DOS SERVICOS\b/;
-
-const FULL_RULE = 'PIS 0,65%, COFINS 3%, CSLL 1% e IRRF 1,5% (total 6,15%)';
 
 /**
  * Fábrica de resultado no formato de `FieldCheck`.
@@ -133,6 +126,28 @@ const compareWithRate = ({ rate, cell }, baseCents, toleranceCents, isOcr) => {
 };
 
 /**
+ * Confere um grupo de tributos (PIS/COFINS/CSLL ou IRRF) de uma nota com alguma retenção.
+ * Grupo todo zerado = não retido, aceito. Grupo sem nenhum campo na nota = "Revisar".
+ * @param {ReadonlyArray<TaxReading>} readings
+ * @param {number} baseCents
+ * @param {number} toleranceCents
+ * @param {boolean} isOcr
+ * @returns {FieldCheck[]}
+ */
+const checkGroup = (readings, baseCents, toleranceCents, isOcr) => {
+  if (readings.some((reading) => centsOf(reading.cell) > 0)) {
+    return readings.map((reading) => compareWithRate(reading, baseCents, toleranceCents, isOcr));
+  }
+  const isOnInvoice = readings.some((reading) => reading.cell !== null);
+  return readings.map(({ rate }) => {
+    const expected = `${formatMoney(applyRate(baseCents, rate.basisPoints))} (${formatBasisPoints(rate.basisPoints)})`;
+    return isOnInvoice
+      ? makeResult(rate, 'ok', `${expected} ou não retido`, 'Não retido', '')
+      : makeResult(rate, 'alerta', expected, '', 'Campo de retenção não localizado — confira no PDF.');
+  });
+};
+
+/**
  * Verifica as retenções federais da nota.
  * @param {RetencoesInput} input
  * @returns {FieldCheck[]} Um resultado por tributo conferido (ou um único
@@ -170,15 +185,15 @@ export const checkRetencoesFederais = ({ rows, isOcr }) => {
     )];
   }
 
-  const contribsZeradas = separateContribs.every((reading) => reading.cell?.kind === 'valor');
-  if (!hasRetention && contribsZeradas
-    && LAYOUT_PREFEITURA_BH.test(toCleanText(rows.map((row) => row.text).join(' ')))) {
+  // Só o IRRF lido não basta: o campo de PIS/COFINS/CSLL pode ter um rótulo ainda desconhecido.
+  const contribsNaNota = [...separateContribs, social, total].some((reading) => reading.cell !== null);
+  if (!hasRetention && contribsNaNota) {
     return [makeResult(
       TOTAL_RETENCOES,
       'ok',
-      'Aprovada (PIS/COFINS/CSLL não retidos)',
+      'Aprovada (impostos federais não retidos)',
       'Sem retenção',
-      'NFS-e da Prefeitura de BH com PIS, COFINS e CSLL zerados: aprovada na análise de impostos.',
+      'Nota sem retenção federal: aprovada na análise de impostos.',
     )];
   }
 
@@ -193,45 +208,38 @@ export const checkRetencoesFederais = ({ rows, isOcr }) => {
     )];
   }
 
-  const totalExpected = `${formatMoney(applyRate(baseCents, TOTAL_RETENCOES.basisPoints))} (6,15%)`;
   if (!hasRetention) {
-    const anyFieldFound = readings.some((reading) => reading.cell !== null);
-    if (!anyFieldFound) {
-      return [makeResult(
-        TOTAL_RETENCOES,
-        'alerta',
-        totalExpected,
-        '',
-        'Campos de retenção federal não localizados — confira no PDF.',
-      )];
-    }
     return [makeResult(
       TOTAL_RETENCOES,
-      isOcr ? 'alerta' : 'erro',
-      totalExpected,
-      'Sem retenção',
-      `Nenhuma retenção federal destacada. Retenha ${FULL_RULE}.`,
+      'alerta',
+      `${formatMoney(applyRate(baseCents, TOTAL_RETENCOES.basisPoints))} (6,15%)`,
+      '',
+      'Campos de retenção federal não localizados — confira no PDF.',
     )];
   }
 
   const hasSeparate = separateContribs.some((reading) => centsOf(reading.cell) > 0);
   const hasGrouped = centsOf(social.cell) > 0;
-  const isItemized = hasSeparate || hasGrouped || centsOf(irrf.cell) > 0;
-  /** @type {Array<[TaxReading, number]>} Tributo destacado × tolerância. */
+  /** @type {FieldCheck[]} */
+  let checks = [];
+  /** @type {TaxReading[]} Tributos destacados na nota. */
   let itemized = [];
-  if (isItemized) {
-    const contribs = hasSeparate || !hasGrouped
-      ? separateContribs.map((reading) => /** @type {[TaxReading, number]} */ ([reading, TOLERANCE_CENTS.item]))
-      : [([social, TOLERANCE_CENTS.aggregate])];
-    itemized = [...contribs, [irrf, TOLERANCE_CENTS.item]];
+  if (hasSeparate || hasGrouped || centsOf(irrf.cell) > 0) {
+    // Sem PIS, COFINS e CSLL separados, vale o campo agrupado, se a nota tiver um.
+    const useGrouped = !hasSeparate && social.cell !== null;
+    const contribs = useGrouped ? [social] : separateContribs;
+    itemized = [...contribs, irrf];
+    checks = [
+      ...checkGroup(contribs, baseCents, useGrouped ? TOLERANCE_CENTS.aggregate : TOLERANCE_CENTS.item, isOcr),
+      ...checkGroup([irrf], baseCents, TOLERANCE_CENTS.item, isOcr),
+    ];
   }
-  const checks = itemized.map(([reading, tolerance]) => compareWithRate(reading, baseCents, tolerance, isOcr));
   if (centsOf(total.cell) === 0) return checks;
 
   const totalCheck = compareWithRate(total, baseCents, TOLERANCE_CENTS.aggregate, isOcr);
   // Emissor que trunca cada tributo: o total é a soma exata dos itens corretos
   // (ex.: 8,02 + 37,03 + 12,34 + 18,51 = 75,90 para 6,15% de 1.234,56 = 75,93).
-  const itemsSum = itemized.reduce((sum, [reading]) => sum + centsOf(reading.cell), 0);
+  const itemsSum = itemized.reduce((sum, reading) => sum + centsOf(reading.cell), 0);
   const isSumOfValidItems = checks.length > 0 && checks.every((check) => check.status === 'ok')
     && Math.abs(centsOf(total.cell) - itemsSum) <= TOLERANCE_CENTS.item;
   return [...checks, isSumOfValidItems ? { ...totalCheck, status: 'ok', note: '' } : totalCheck];

@@ -32,6 +32,7 @@ Especificação: `docs/fase1-proposta-portal-financeiro.md` (projeto "Verificado
 ```
 apps-script/                 Backend (Web App + Sheets/Drive/AgendaZap/e-mail). Arquivos .gs colados no projeto
                              vinculado à planilha "Portal NF · Configuração". Fora do deploy da Vercel.
+apps-script/34_LiberarQuarentena.gs  Menu "Liberar NF da quarentena…": NF correta recusada por engano (sem cancelar a nota).
 apps-script/90_Testes.gs     Testes: rodar testarTudo() no editor do Apps Script.
 apps-script/91_SimulacaoEmail.gs  Simulação do e-mail de atrasados: rodar simularEmailAtrasados() (ver TESTE.md, 6.4).
 assets/js/config/portal.js   Configuração pública (URL /exec do Web App). Sem segredos.
@@ -103,11 +104,12 @@ Referência: planilha `Cálculo_Impostos.xlsx`. Os valores esperados são calcul
 |---|---|---|---|---|---|---|
 | Esperado | R$ 6,50 | R$ 30,00 | R$ 10,00 | R$ 15,00 | R$ 61,50 | R$ 938,50 |
 
-- **Tributos separados:** cada um tem de bater com a sua alíquota, e os quatro precisam estar presentes (um faltando = erro).
+- **Tributos separados:** cada tributo retido tem de bater com a sua alíquota. Reter só parte de PIS, COFINS e CSLL = erro.
 - **Retenção em soma:** basta o total ("Retenções Federais") bater 6,15%. Havendo separados **e** total, ambos são conferidos.
 - **DANFSe Nacional — aprovação automática:** "Descrição Contrib. Sociais - Retidas: **0 - PIS/COFINS/CSLL Não Retidos**" aprova a nota na análise de impostos, qualquer que seja o prestador. Ex.: `ISS_corrigido.pdf`.
 - **DANFSe Nacional com retenção:** o retido aparece somado em "Contribuições Sociais - Retidas" (conferido como 4,65% = 0,65 + 3 + 1), mais o IRRF. Os campos "PIS/COFINS - Débito Apuração Própria" são o valor recolhido pelo próprio prestador (não retido) e não entram na conta.
-- **Sem nenhuma retenção:** erro — exceto se o prestador for **optante do Simples Nacional**, caso em que a regra não se aplica (IN RFB 1.234/2012 e IN SRF 765/2007).
+- **Prefeitura de Uberaba:** o retido aparece somado em "PIS/COFINS/CSLL Retido" (4,65%), mais o IR. "PIS Próprio" e "COFINS Próprio" não são retenção e não entram na conta.
+- **Não retido:** a nota é aceita como está (regra da MediQuo, qualquer regime). Vale para a nota inteira ou só para um grupo: PIS/COFINS/CSLL ou IRRF.
 - **Tolerância:** 1 centavo por tributo (arredondamento × truncamento do emissor); 2 centavos em somas. O total também é aceito quando é exatamente a soma dos tributos destacados e todos estão corretos.
 - **Valor do serviço não localizado** ou **nenhum campo de retenção localizado:** "Revisar".
 

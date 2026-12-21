@@ -35,6 +35,17 @@ const parseNumero = (texto) => {
 /** CNPJ com ou sem pontuação, isolado de outros dígitos (ex.: os 50 da chave de acesso). */
 const CNPJ_PATTERN = /(?<!\d)\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}(?!\d)/;
 
+/**
+ * Número da NFS-e pela chave de acesso nacional (50 dígitos: CNPJ do prestador nas posições 10 a 23 e
+ * número nas 24 a 36). Para layouts em que o número é uma imagem, como o de Uberaba.
+ * @param {string} chave
+ * @param {string} cnpj  Do prestador; precisa ser o mesmo da chave.
+ * @returns {string} "" se a chave não for nacional ou não for deste prestador.
+ */
+const numeroDaChave = (chave, cnpj) => (chave.length === 50 && chave.slice(9, 23) === cnpj
+  ? chave.slice(23, 36).replace(/^0+(?=\d)/, '')
+  : '');
+
 /** Linha de endereço: o "Número" dela é o do imóvel, não o da nota. */
 const ADDRESS_LINE = /\b(?:ENDERECO|LOGRADOURO)\b/;
 
@@ -70,12 +81,13 @@ const extrairMetadados = (doc) => {
   const chave = doc.lines.map((l) => onlyDigits(l)).find((d) => d.length === 50 || d.length === 44) ?? '';
   const secao = extractPrestadorSection(doc.lines);
   const cnpjMatch = secao ? CNPJ_PATTERN.exec(secao.raw) : null;
+  const cnpj = cnpjMatch ? onlyDigits(cnpjMatch[0]) : '';
   const razao = secao ? lerRazaoPrestador(secao.cleanLines) : '';
   const datas = findDateFields(doc.lines);
   return {
-    numero,
+    numero: numero || numeroDaChave(chave, cnpj),
     chave,
-    cnpj: cnpjMatch ? onlyDigits(cnpjMatch[0]) : '',
+    cnpj,
     razao,
     valorCentavos: lerValorServico(doc.rows) ?? 0,
     competencia: datas.competencia?.display ?? '',

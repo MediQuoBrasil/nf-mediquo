@@ -40,6 +40,7 @@ No editor, crie um arquivo de script para cada `.gs` da pasta `apps-script/` (bo
 | `31_Travamento` | Quarentena e trava | inc. 5 |
 | `32_Nomenclatura` | Nome do arquivo da NF | inc. 4 |
 | `33_RazaoCadastro` | Razão social das NFs aceitas na coluna B do cadastro | inc. 11 |
+| `34_LiberarQuarentena` | Liberação manual de NF correta presa na quarentena (menu) | inc. 14 |
 | `40_Drive` | Pastas e arquivos no Drive | inc. 2 |
 | `41_PdfIndividual` | PDF individual de cada profissional | inc. 6 (alterado no 10) |
 | `50_Fila` | Fila de WhatsApp | inc. 7 (alterado no 9 e no 11; no 13, só comentário) |
@@ -49,9 +50,9 @@ No editor, crie um arquivo de script para cada `.gs` da pasta `apps-script/` (bo
 | `70_LogNegocio` | Logs na planilha "Portal NF · Logs" | inc. 1 (alterado no 9 e no 13) |
 | `71_LogTecnico` | Log técnico | inc. 0 |
 | `80_Gatilhos` | Gatilhos `onChange` e de tempo (1, 5 e 10 min) | inc. 1 (alterado no 2 e no 11) |
-| `81_Menu` | Menu "Portal NF" na planilha | inc. 1 |
+| `81_Menu` | Menu "Portal NF" na planilha | inc. 1 (alterado no 14) |
 | `82_Instalacao` | `instalarPortal` | inc. 1 (alterado no 10 e no 11) |
-| `90_Testes` | Testes (`testarTudo`) | inc. 0 (alterado no 10, no 11 e no 13) |
+| `90_Testes` | Testes (`testarTudo`) | inc. 0 (alterado no 10, no 11, no 13 e no 14) |
 | `91_SimulacaoEmail` | Simulação do e-mail de atrasados (`simularEmailAtrasados`; só para `email.alerta`, não grava nada) | inc. 12 |
 
 Apague o `Código.gs` inicial e substitua o conteúdo do `appsscript.json` pelo do repositório (fuso `America/Sao_Paulo`, V8).
@@ -84,7 +85,7 @@ Confira em `Parametros`:
 - `planilha.cadastro_id`: vem preenchido com o ID do `dados_profissionais`. Troque se for outro.
 - `email.alerta`: vem com o e-mail da conta operacional. Inclua os e-mails do Admin, separados por `;`.
 
-Depois de abrir de novo a planilha de configuração aparece o menu **Portal NF**: *Recarregar configuração*, *Desbloquear CPF…* e *Instalar / atualizar estrutura*.
+Depois de abrir de novo a planilha de configuração aparece o menu **Portal NF**: *Recarregar configuração*, *Desbloquear CPF…*, *Liberar NF da quarentena…* e *Instalar / atualizar estrutura*.
 
 **Admin.** Admin é quem tem `Admin` na coluna J da aba **Gestão** do cadastro **e** CPF e data de nascimento preenchidos. A linha "Admin" de hoje não tem CPF e é ignorada. Para alguém desbloquear CPFs pela tela `/gestao/`, coloque `Admin` na coluna J da linha dessa pessoa. O menu da planilha funciona para quem edita a planilha de configuração.
 
@@ -92,7 +93,7 @@ Depois de abrir de novo a planilha de configuração aparece o menu **Portal NF*
 
 Selecione **`testarTudo`** e clique em **Executar**.
 
-- Deu certo: o registro de execução termina com **`✅ 91/91 testes passaram`**.
+- Deu certo: o registro de execução termina com **`✅ 92/92 testes passaram`**.
 - Deu errado: cada falha aparece com **`❌`**, o caso e o valor esperado × obtido. Me envie essas linhas.
 
 O teste de bloqueio cria uma planilha temporária ("Portal NF · teste (apagar)") e a manda para a lixeira no fim. Os outros não tocam nas planilhas reais.
@@ -163,6 +164,7 @@ Trocar o modelo de uma área é trocar uma célula em `Parametros` e usar *Porta
 - **Profissional em mais de uma área** (ex.: clínica geral que cobre ginecologia): cada área tem o seu relatório, valor, prazo, NF e quarentena. No painel aparece um bloco por área, com o nome da área em vermelho no botão de envio. Para cadastrar, **copie a linha inteira da pessoa** para a aba da outra área, com o **mesmo código (coluna I) e a mesma data de nascimento**: o login só abre as áreas em que os dois conferem (se forem diferentes, a conferência avisa). Faça isso antes do OK da área. NF enviada no botão errado, com o valor da outra área, é recusada sem quarentena, com a indicação do botão certo. Os lembretes de WhatsApp saem por área: com duas NFs pendentes, são dois.
 - **Razão social no cadastro:** a cada 5 minutos, as NFs **aceitas em produção** (não as do modo teste nem as de quarentena) preenchem a coluna B da aba da área no `dados_profissionais` com a razão social do prestador lida da NF. Só célula vazia é preenchida (o que alguém digitou fica); com várias NFs, vale a mais recente. Para corrigir uma razão, edite a célula: o sistema não a sobrescreve.
 - **Gestão reenviou a planilha** enquanto o profissional estava com a tela aberta: a NF conferida contra o valor antigo é recusada sem travar ("O valor do ciclo foi atualizado…"), o painel é relido e mostra o valor novo. Quem saiu do relatório vê "Sem valor a receber". Quem entrou ou mudou de valor recebe o WhatsApp "NF Disponível" da versão nova.
+- **NF correta presa na quarentena** (o verificador errou, ex.: layout de prefeitura novo): corrija o verificador e use **Portal NF → Liberar NF da quarentena…** na planilha de configuração. O menu mostra os erros apontados e pede confirmação. A trava sai, o profissional envia o mesmo PDF de novo (sem cancelar a nota) e a NF passa por todas as frentes. Não apague linhas da aba `NFs` à mão nem só o PDF no Drive: apagar o PDF não destrava, e excluir a linha atrapalha o preenchimento da razão social. Fica no `Log_Gestão` como "Liberação de quarentena".
 - **PDF escaneado (lido por imagem)** com erro ou valor ilegível: recusado sem quarentena e sem trava, pedindo o PDF original. Só o PDF digital com erro vai para a quarentena.
 - **Gatilho atrasado:** ao voltar, só a rodada mais recente já vencida é criada (no dia do prazo, só o último "NF Crítico"); nada sai depois do prazo da NF; nada é enviado duas vezes.
 - **Mudança de configuração no meio do ciclo:** os marcos e os horários da fila ficam congelados no OK. Trocar o modelo de cronograma não tira de cena um ciclo já publicado cuja janela ainda está aberta.

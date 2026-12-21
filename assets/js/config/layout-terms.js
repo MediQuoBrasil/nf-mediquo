@@ -172,10 +172,10 @@ export const DATE_LABEL_TERMS = Object.freeze({
 
 /**
  * Colunas que citam um tributo mas não são o valor retido dele
- * (apuração própria, tipo, alíquota, base, descrição combinada "PIS/COFINS/CSLL").
+ * (apuração própria, "PIS Próprio", tipo, alíquota, base, descrição combinada "PIS/COFINS/CSLL").
  * @type {RegExp}
  */
-const NOT_A_RETAINED_TAX = /APURACAO|DEBITO|\bTIPO\b|ALIQ|\bBASE\b|\bPIS\b.*\bCOFINS\b|\bCOFINS\b.*\bCSLL\b/;
+const NOT_A_RETAINED_TAX = /APURACAO|\bPROPRI[OA]\b|DEBITO|\bTIPO\b|ALIQ|\bBASE\b|\bPIS\b.*\bCOFINS\b|\bCOFINS\b.*\bCSLL\b/;
 
 /**
  * Rótulos dos valores usados nas regras de impostos e ISS.
@@ -199,7 +199,7 @@ export const VALUE_LABELS = Object.freeze({
     exclude: NOT_A_RETAINED_TAX,
   }),
   contribuicoesSociais: Object.freeze({
-    labels: Object.freeze(['CONTRIBUICOES SOCIAIS RETIDAS']),
+    labels: Object.freeze(['CONTRIBUICOES SOCIAIS RETIDAS', 'PIS COFINS CSLL RETIDO']),
     exclude: /DESCRICAO/,
   }),
   totalRetencoes: Object.freeze({

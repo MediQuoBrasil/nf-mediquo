@@ -2,7 +2,8 @@
  * @file Menu "Portal NF" na planilha de configuração.
  *
  * Só quem edita a planilha vê o menu. O desbloqueio pelo menu registra o e-mail
- * de quem clicou no `Log_Gestão` (evento `Desbloqueio`).
+ * de quem clicou no `Log_Gestão` (evento `Desbloqueio`). A liberação de quarentena também
+ * (evento `Liberação de quarentena`, ver `34_LiberarQuarentena`).
  * Handlers são `function` porque o runtime os procura pelo nome.
  */
 
@@ -15,6 +16,7 @@ function onOpen() {
     .createMenu('Portal NF')
     .addItem('Recarregar configuração', 'menuRecarregarConfiguracao')
     .addItem('Desbloquear CPF…', 'menuDesbloquearCpf')
+    .addItem('Liberar NF da quarentena…', 'menuLiberarQuarentena')
     .addItem('Atualizar pacote do navegador', 'menuAtualizarPacote')
     .addSeparator()
     .addItem('Instalar / atualizar estrutura', 'menuInstalarPortal')
@@ -73,6 +75,40 @@ function menuDesbloquearCpf() {
   } catch (erro) {
     logErroTecnico('menu', 'desbloquear CPF', erro);
     ui.alert(`Não foi possível desbloquear: ${descreverErroMenu(erro)}`);
+  }
+}
+
+/**
+ * Pede um CPF, mostra cada NF em quarentena e libera as confirmadas.
+ * @returns {void}
+ */
+function menuLiberarQuarentena() {
+  const ui = SpreadsheetApp.getUi();
+  const resposta = ui.prompt('Liberar NF da quarentena', 'CPF do profissional (com ou sem pontuação):', ui.ButtonSet.OK_CANCEL);
+  if (resposta.getSelectedButton() !== ui.Button.OK) return;
+  const cpf = normalizarCpf(resposta.getResponseText());
+  if (cpf === '') {
+    ui.alert('CPF inválido.');
+    return;
+  }
+  try {
+    const config = obterConfig();
+    const por = Session.getActiveUser().getEmail() || 'menu da planilha';
+    const quarentenas = quarentenasDoCpf([...travasAtivas(config).values()], lerNfs(config), cpf);
+    if (quarentenas.length === 0) {
+      ui.alert('Esse CPF não tem NF em quarentena.');
+      return;
+    }
+    quarentenas.forEach((q) => {
+      const pergunta = `${descreverQuarentena(q)}\n\nLibere só se a nota estiver correta. O profissional vai poder enviar a NF de novo, sem cancelar. Liberar?`;
+      if (ui.alert('Liberar NF da quarentena', pergunta, ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
+      ui.alert(liberarQuarentena(config, q, por, Date.now())
+        ? 'NF liberada. Peça ao profissional para recarregar a página e enviar a nota de novo.'
+        : 'Essa NF já não estava em quarentena.');
+    });
+  } catch (erro) {
+    logErroTecnico('menu', 'liberar quarentena', erro);
+    ui.alert(`Não foi possível liberar: ${descreverErroMenu(erro)}`);
   }
 }
 

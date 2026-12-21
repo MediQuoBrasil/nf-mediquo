@@ -53,7 +53,7 @@ const CAMPO_POR_FRENTE = Object.freeze({
   }),
   Impostos: (c) => ({
     campo: c.label,
-    naNota: c.found === 'Sem retenção' ? 'Nenhum imposto federal retido' : (c.found || NAO_APARECE),
+    naNota: c.found || NAO_APARECE,
     correto: c.expected,
   }),
   ISS: (c) => ({

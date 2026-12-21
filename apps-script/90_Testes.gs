@@ -1036,6 +1036,19 @@ const testesPosOk = () => {
       );
       afirmarIgual(celulas.map((c) => `${c.linha}:${c.razao}`).join(','), '2:ANA LTDA', 'células');
     }],
+    ['Liberar quarentena: só as travas do CPF, com a NF e os erros', () => {
+      const trava = (cpf, area, nfOriginal) => ({ cpf, area, nfOriginal, numeroOriginal: '' });
+      const erros = JSON.stringify([{ frente: 'Valor', campos: [{ campo: 'Valor do serviço', naNota: 'R$ 1,00', correto: 'R$ 2,00' }] }]);
+      const lista = quarentenasDoCpf(
+        [trava('11122233344', 'Psicologia', 'a'), trava('99988877766', 'Psicologia', 'b'), trava('11122233344', 'Nutrição', 'c')],
+        [{ nfId: 'a', razao: 'ANA LTDA', valorCentavos: 100, frentes: 'Valor', erros }, { nfId: 'b' }],
+        '11122233344',
+      );
+      afirmarIgual(lista.map((q) => `${q.trava.area}:${q.nf ? q.nf.nfId : '-'}`).join(','), 'Psicologia:a,Nutrição:-', 'quarentenas');
+      const texto = descreverQuarentena(lista[0]);
+      afirmarIgual(texto.includes('na nota "R$ 1,00"; esperado "R$ 2,00"'), true, 'detalhe do erro');
+      afirmarIgual(descreverQuarentena(lista[1]).includes('Só a trava será liberada'), true, 'sem a NF');
+    }],
   ]);
 };
 
