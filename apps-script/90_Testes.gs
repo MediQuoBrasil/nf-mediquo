@@ -794,7 +794,7 @@ const testesCasosDeBorda = () => {
     }],
     ['NF repetida: com chave nas duas, só a chave decide; sem chave, número + CNPJ', () => {
       const nota = (chave, troca = {}) => ({
-        chave, numero: '202600', cnpj: '11222333000144', situacao: 'QUARENTENA', ...troca,
+        chave, numero: '63', cnpj: '11222333000144', situacao: 'QUARENTENA', ...troca,
       });
       afirmarIgual(nfRepetida([nota('1')], nota('1')), true, 'mesma chave');
       afirmarIgual(nfRepetida([nota('1')], nota('2')), false, 'mesmo número, outra chave');

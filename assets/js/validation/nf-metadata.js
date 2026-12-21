@@ -41,16 +41,16 @@ const IBGE_UBERABA = '3170107';
 /**
  * Número da NFS-e pela chave de acesso nacional (50 dígitos: município nas posições 1 a 7, CNPJ do
  * prestador nas 10 a 23 e número nas 24 a 36). Para layouts em que o número é uma imagem.
- * Uberaba (regra da MediQuo): só a linha "Nota:", que são os 6 primeiros dígitos (ex.: "202600").
- * Ela se repete entre notas do mesmo ano: o que distingue uma nota da outra é a chave de acesso.
+ * Uberaba: os 6 primeiros dígitos são a linha "Nota:" (ano + "00") e os 7 últimos, o número da nota.
+ * Ex.: "202600" + "0000063" → "63".
  * @param {string} chave
  * @param {string} cnpj  Do prestador; precisa ser o mesmo da chave.
  * @returns {string} "" se a chave não for nacional ou não for deste prestador.
  */
 const numeroDaChave = (chave, cnpj) => {
   if (chave.length !== 50 || chave.slice(9, 23) !== cnpj) return '';
-  if (chave.startsWith(IBGE_UBERABA)) return chave.slice(23, 29);
-  return chave.slice(23, 36).replace(/^0+(?=\d)/, '');
+  const inicio = chave.startsWith(IBGE_UBERABA) ? 29 : 23;
+  return chave.slice(inicio, 36).replace(/^0+(?=\d)/, '');
 };
 
 /** Linha de endereço: o "Número" dela é o do imóvel, não o da nota. */

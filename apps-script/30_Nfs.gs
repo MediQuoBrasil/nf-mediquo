@@ -234,8 +234,8 @@ const lerEnvioNf = (dados) => {
 };
 
 /**
- * A NF já foi registrada? Com chave de acesso nas duas, só a chave decide: em Uberaba o número ("202600")
- * se repete entre notas do mesmo prestador. Sem chave em uma delas: mesmo número + CNPJ do prestador.
+ * A NF já foi registrada? Com chave de acesso nas duas, só a chave decide: em Uberaba o número
+ * não traz o ano e pode se repetir no ano seguinte. Sem chave em uma delas: mesmo número + CNPJ do prestador.
  * @param {RegistroNf[]} nfs
  * @param {EnvioNf['meta']} meta
  * @returns {boolean}
