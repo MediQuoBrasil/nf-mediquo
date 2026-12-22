@@ -1021,6 +1021,33 @@ const testesPosOk = () => {
       const r = montarRelacaoPublicada({ versao: 2, okEm: 1, okPor: 'G', reenvioLiberado: null }, [v('Bia', 100), v('Ana', 250)]);
       afirmarIgual(`${r.totalCentavos}|${r.profissionais.map((p) => p.nomeRelatorio).join(',')}|${r.liberadoPor}`, '350|Bia,Ana|', 'relação');
     }],
+    ['Envio de NF na gestão: cadastro ∪ relação, situação e ordem', () => {
+      const valor = (cpf, nome, final) => [cpf, { nomeCadastro: nome, nomeRelatorio: nome, valorFinalCentavos: final }];
+      const envios = montarEnviosNf(
+        new Map([['1', 'Bia'], ['2', 'Ana'], ['3', 'Caio'], ['4', 'Duda'], ['5', 'Eva']]),
+        new Map([valor('1', 'Bia', 100), valor('2', 'Ana', 200), valor('3', 'Caio', 300), valor('6', 'Fábio', 50), valor('5', 'Eva', 0)]),
+        new Map([['2', { recebidaEm: 9, janela: 'NO_PRAZO', quem: 'Profissional', numero: '12' }]]),
+        new Map([['3', { desde: 7, numeroOriginal: '99' }], ['2', { desde: 1, numeroOriginal: '1' }]]),
+      );
+      afirmarIgual(
+        envios.map((e) => `${e.nome}:${e.situacao}:${e.valorFinalCentavos}`).join(','),
+        'Bia:PENDENTE:100,Fábio:PENDENTE:50,Caio:TRAVADA:300,Ana:ENVIADA:200,Duda:SEM_VALOR:null,Eva:SEM_VALOR:0',
+        'envios',
+      );
+      afirmarIgual(envios.some((e) => Object.prototype.hasOwnProperty.call(e, 'cpf')), false, 'sem CPF na resposta');
+    }],
+    ['Envio de NF na gestão: só a aba da área no cadastro', () => {
+      const registro = (area, nome) => ({ area, nome });
+      const indice = {
+        pessoas: {
+          111: { cpf: '111', registros: [registro('Psicologia', 'Ana')], gestao: null },
+          222: { cpf: '222', registros: [registro('Nutrição', 'Bia')], gestao: null },
+          333: { cpf: '333', registros: [registro('Clínica geral', 'Nat'), registro('Psicologia', 'Nat P')], gestao: null },
+          444: { cpf: '444', registros: [], gestao: { nome: 'Gestora' } },
+        },
+      };
+      afirmarIgual([...pessoasDaAreaNoCadastro(indice, 'Psicologia').entries()].map((e) => e.join('=')).join(','), '111=Ana,333=Nat P', 'psicologia');
+    }],
     ['WhatsApp com 10 dígitos: avisa só o do profissional', () => {
       const t = telefonesDoRegistro({ lembrete: 'Ambos', telefonePro: '3133334444', telefoneContabilidade: '4141010021' });
       afirmarIgual(t.map((x) => (avisoDoTelefone(x, 'Michele') || { codigo: '-' }).codigo).join(','), 'TELEFONE_FIXO,-', 'avisos');

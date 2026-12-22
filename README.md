@@ -38,7 +38,7 @@ apps-script/91_SimulacaoEmail.gs  Simulação do e-mail de atrasados: rodar simu
 assets/js/config/portal.js   Configuração pública (URL /exec do Web App). Sem segredos.
 assets/js/portal/            Profissional: login, "Quem está acessando?", painel, envio da NF. Entrada: app-profissional.js.
 assets/js/portal/pacote/     Pacote cifrado no IndexedDB (login e painel sem esperar o servidor).
-assets/js/gestao/            Gestão: área, relatório (conferência e OK), relação publicada, desbloqueio. Entrada: app-gestao.js.
+assets/js/gestao/            Gestão: área, relatório (conferência e OK), envio de NF, relação publicada, desbloqueio. Entrada: app-gestao.js.
 assets/js/relatorio/         Leitores de .xlsx e .csv sem biblioteca, adaptadores (v1, Pega Plantão, v2, v3) e ajustes manuais.
 assets/js/validation/        5 frentes da NF (as 4 do verificador + valor), metadados, NFS-e e cancelada.
 index.html · gestao/index.html  Páginas do profissional e da gestão.

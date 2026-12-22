@@ -1,6 +1,6 @@
 /**
- * @file Página da gestão (`/gestao/`): login → área → relatório (conferência e OK) → relação publicada
- * (geral e individual) · Admin: liberação de novo envio e desbloqueio.
+ * @file Página da gestão (`/gestao/`): login → área → relatório (conferência e OK) → envio de NF
+ * (quem já enviou) → relação publicada (geral e individual) · Admin: liberação de novo envio e desbloqueio.
  *
  * Login imediato pelo pacote cifrado da gestão (IndexedDB); o login no servidor roda em
  * segundo plano e é a autoridade (sessão, bloqueio, log). A conferência e o OK são do servidor.
@@ -16,6 +16,7 @@ import criarAreaPicker from './area-picker.js';
 import criarDesbloqueioView from './desbloqueio-view.js';
 import criarRelatorioView from './relatorio-view.js';
 import criarPublicadoView from './publicado-view.js';
+import criarEnviosView from './envios-view.js';
 import lerRelatorio from '../relatorio/relatorio-tipos.js';
 import { aceitaAjusteManual, aplicarAjustes } from '../relatorio/ajustes.js';
 import { ErroPlanilha } from '../relatorio/xlsx-reader.js';
@@ -70,6 +71,7 @@ const iniciar = () => {
   const desbloqueio = criarDesbloqueioView();
   const relatorio = criarRelatorioView();
   const publicado = criarPublicadoView();
+  const envios = criarEnviosView();
   const telaGestao = byId('telaGestao');
 
   /** @type {Promise<string>|null} */
@@ -91,6 +93,7 @@ const iniciar = () => {
     desbloqueio.esconder();
     relatorio.fechar();
     publicado.esconder();
+    envios.esconder();
     login.mostrar(true);
     if (mensagem) alerta.mostrar(mensagem);
   };
@@ -148,8 +151,9 @@ const iniciar = () => {
         tratarRecusa(resposta);
         return;
       }
-      const d = /** @type {{ciclo: Record<string, any>, publicacao: any}} */ (resposta.dados);
+      const d = /** @type {{ciclo: Record<string, any>, publicacao: any, envios: any}} */ (resposta.dados);
       if (conferido === null) relatorio.abrir(area, d.ciclo, areasConfig[area]?.modeloRelatorio ?? '');
+      envios.mostrar(d.envios ?? null, d.ciclo);
       publicado.mostrar(d.publicacao, d.ciclo, Boolean(gestor?.admin));
     } catch (erro) {
       alerta.mostrar(mensagemDeFalha(erro));
@@ -159,6 +163,7 @@ const iniciar = () => {
   areas.aoMudar((area) => {
     conferido = null;
     publicado.esconder();
+    envios.esconder();
     if (!area) {
       relatorio.fechar();
       return;
@@ -167,6 +172,13 @@ const iniciar = () => {
     if (pacote?.areasConfig) areasConfig = pacote.areasConfig;
     relatorio.abrir(area, pacote?.ciclos?.[area], areasConfig[area]?.modeloRelatorio ?? '');
     carregarPublicado(area);
+  });
+
+  envios.aoAtualizar(async () => {
+    const area = areas.areaAtual();
+    if (!area) return;
+    alerta.limpar();
+    await carregarPublicado(area);
   });
 
   publicado.aoLiberar(async () => {

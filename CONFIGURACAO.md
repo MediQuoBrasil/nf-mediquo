@@ -35,7 +35,7 @@ No editor, crie um arquivo de script para cada `.gs` da pasta `apps-script/` (bo
 | `22_Valores` | Valores publicados | inc. 2 |
 | `23_Conferencia` | Conferência do relatório (estrutura, somas, vínculo, avisos) | inc. 2 (alterado no 10, no 11 e no 13) |
 | `24_Publicacao` | `gestao.conferir` e `gestao.ok` | inc. 2 (alterado no 9, no 10 e no 11) |
-| `25_Publicado` | Relação publicada (`gestao.publicado`) e liberação de novo envio pelo Admin (`gestao.liberarReenvio`) | inc. 11 |
+| `25_Publicado` | Relação publicada e envio de NF da área (`gestao.publicado`) e liberação de novo envio pelo Admin (`gestao.liberarReenvio`) | inc. 11 (alterado no 15) |
 | `30_Nfs` | Envio da NF | inc. 4 (alterado no 9, no 13 e no 14) |
 | `31_Travamento` | Quarentena e trava | inc. 5 |
 | `32_Nomenclatura` | Nome do arquivo da NF | inc. 4 |
@@ -93,7 +93,7 @@ Depois de abrir de novo a planilha de configuração aparece o menu **Portal NF*
 
 Selecione **`testarTudo`** e clique em **Executar**.
 
-- Deu certo: o registro de execução termina com **`✅ 93/93 testes passaram`**.
+- Deu certo: o registro de execução termina com **`✅ 95/95 testes passaram`**.
 - Deu errado: cada falha aparece com **`❌`**, o caso e o valor esperado × obtido. Me envie essas linhas.
 
 O teste de bloqueio cria uma planilha temporária ("Portal NF · teste (apagar)") e a manda para a lixeira no fim. Os outros não tocam nas planilhas reais.
@@ -158,6 +158,7 @@ Trocar o modelo de uma área é trocar uma célula em `Parametros` e usar *Porta
 - **Prazo da NF:** vale o instante em que o servidor recebe o arquivo. 18:00:00 e 18:00:59 contam no prazo; 18:01:00 já é atraso. Envio que chega depois das 23:50:59 do último dia é recusado sem travar ("O envio de NF não está aberto agora.").
 - **Profissional e contabilidade ao mesmo tempo:** o primeiro que chega é registrado; o segundo recebe "Já existe NF recebida neste ciclo." e nada é travado.
 - **Novo envio do relatório depois do OK:** na mesma vigência, a área de envio some e o servidor recusa a conferência e o OK ("…só com liberação de um Admin"). O Admin libera em **Relação publicada → Liberar novo envio** (dois cliques; até o prazo da NF). O próximo OK pede a justificativa, publica a versão seguinte e consome a liberação: um segundo reenvio precisa de nova liberação. Log_Gestão: `Liberação de reenvio` e `OK · Sucesso - reenvio vN (liberado por …)`.
+- **Envio de NF (gestão):** depois do OK, a gestão vê todos da aba da área no cadastro e quem está na relação publicada, com a situação de cada um lida da aba `NFs` da `Portal NF · Estado` e das travas: *Enviada* (com data, quem enviou e número; *Enviada com atraso* se veio na janela de atraso), *NF com erro* (quarentena), *Pendente* (vira *Em atraso* depois do prazo da NF e *Não enviada* quando a janela fecha) e *Sem valor no ciclo* (no cadastro mas fora da relação, ou com valor zero). O botão **Atualizar** relê. Cada gestor só vê as áreas da coluna J da aba Gestão: o servidor recusa qualquer outra área (Psicologia não vê Nutrição e vice-versa); o Admin vê todas.
 - **Relação publicada:** depois do OK, a gestão vê o que está valendo: geral (nome no relatório e no cadastro, total, ajustes, valor final) e individual (o mesmo bloco que o profissional vê, com o detalhe). Só entram os vinculados ao cadastro. Na conferência (antes do OK) continua só o geral.
 - **WhatsApp com 10 dígitos:** a conferência avisa "(fixo)" só no número do profissional (coluna D). O da contabilidade (coluna E) com 10 dígitos é aceito sem aviso; número com outra quantidade de dígitos continua com aviso "inválido" nas duas colunas.
 - **WhatsApp da contabilidade (coluna E):** no AgendaZap, cada CPF é de um cliente só, e o do profissional já é dele. Por isso a contabilidade é agendada como **`Contabilidade - {nome do profissional}`**, com o telefone dela e um **CPF fictício** gerado a partir desse telefone (sempre o mesmo, inclusive nos lembretes seguintes e quando ela atende vários profissionais). Se o AgendaZap disser que o CPF fictício já existe, o sistema tenta outro, até 3 vezes. Com "Ambos" e o **mesmo número** nas colunas D e E, sai uma mensagem só, para o profissional.
