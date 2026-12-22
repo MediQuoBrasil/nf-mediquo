@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Demonstração do Portal de NF (simulação, sem servidor).">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <title>Demonstração · Portal de NF · MediQuo</title>
+  <link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700&family=Outfit:wght@500;600;700&display=swap">
+  <link rel="stylesheet" href="/assets/css/style.css?v=13">
+  <link rel="stylesheet" href="/assets/css/demo.css?v=1">
+  <script type="module" src="/assets/js/demo/main.js?v=1"></script>
+</head>
+<body class="demo-body">
+
+  <!-- ═══ Roteiro do apresentador (não faz parte do portal) ═══ -->
+  <aside class="demo-painel" id="demoPainel" aria-label="Roteiro da demonstração">
+    <div class="demo-painel-topo">
+      <div>
+        <p class="demo-marca">Demonstração · Portal de NF</p>
+        <p class="demo-selo">Simulação · nada é enviado</p>
+      </div>
+      <button type="button" class="btn btn-outline btn-sm" id="demoReiniciar">Reiniciar</button>
+    </div>
+
+    <div class="demo-bloco">
+      <p class="demo-rotulo">Portal</p>
+      <div class="tab-toggle demo-portais" role="group" aria-label="Portal">
+        <button type="button" class="tab-btn" data-portal="prof">Profissional</button>
+        <button type="button" class="tab-btn" data-portal="gestao">Gestão</button>
+      </div>
+      <p class="demo-rotulo">Momento do ciclo</p>
+      <select class="field-input demo-select" id="demoMomento" aria-label="Momento do ciclo"></select>
+    </div>
+
+    <div class="demo-bloco demo-nota" id="demoNota" aria-live="polite"></div>
+
+    <nav class="demo-bloco demo-roteiro" aria-label="Passos">
+      <ol class="demo-passos" id="demoPassos"></ol>
+    </nav>
+
+    <div class="demo-bloco demo-bastidores">
+      <div class="demo-bastidores-topo">
+        <p class="demo-rotulo">Nos bastidores</p>
+        <button type="button" class="btn btn-outline btn-sm" id="demoLimparLog">Limpar</button>
+      </div>
+      <ol class="demo-log" id="demoLog" aria-live="polite"></ol>
+    </div>
+
+    <div class="demo-painel-rodape" aria-hidden="true"></div>
+  </aside>
+
+  <div class="demo-controles" role="group" aria-label="Navegação da demonstração">
+    <button type="button" class="btn btn-outline btn-sm" id="demoAnterior" aria-label="Passo anterior" title="Passo anterior (tecla ←)">←</button>
+    <span class="demo-contador" id="demoContador"></span>
+    <button type="button" class="btn btn-outline btn-sm" id="demoProximo" aria-label="Próximo passo" title="Próximo passo (tecla →)">→</button>
+    <button type="button" class="btn btn-outline btn-sm" id="demoAlternar" title="Tecla H">Ocultar roteiro</button>
+  </div>
+
+  <!-- ═══ Palco: as telas reais do portal ═══ -->
+  <div class="demo-palco">
+
+    <button type="button" class="theme-toggle" id="themeToggle" aria-label="Alternar tema claro/escuro">
+      <svg id="iconMoon" class="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      <svg id="iconSun" class="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+    </button>
+
+    <p class="demo-endereco" id="demoEndereco" aria-hidden="true"></p>
+
+    <main class="container container-stack container-wide" id="demoMain">
+
+      <header class="header">
+        <div class="header-glow" aria-hidden="true"></div>
+        <h1 class="header-title" id="demoTitulo">Portal de NF</h1>
+        <p class="header-sub" id="demoSubtitulo">Valores do ciclo e envio da nota fiscal.</p>
+      </header>
+
+      <div class="alert-banner" id="alerta" role="alert" hidden></div>
+
+      <!-- Login (o mesmo formulário do profissional e da gestão) -->
+      <section class="card form-card" id="telaLogin" aria-labelledby="tituloLogin" hidden>
+        <h2 class="section-title" id="tituloLogin">Entrar</h2>
+        <form id="formLogin" novalidate>
+          <div class="field-group">
+            <label class="field-label" for="campo1">CPF</label>
+            <input class="field-input" id="campo1" type="text" inputmode="numeric" autocomplete="off" maxlength="30" aria-describedby="dica1" spellcheck="false">
+            <span class="field-hint" id="dica1">Só números. Se você tem código de acesso, digite-o logo depois do CPF.</span>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="campo2">Data de nascimento</label>
+            <input class="field-input" id="campo2" type="text" inputmode="numeric" autocomplete="off" maxlength="30" aria-describedby="dica2" spellcheck="false">
+            <span class="field-hint" id="dica2">ddmmaaaa, só números. Com código de acesso, digite-o logo depois da data.</span>
+          </div>
+          <span class="field-error" id="erroLogin" aria-live="polite"></span>
+          <button type="submit" class="btn btn-primary btn-block" id="btnEntrar">Entrar</button>
+        </form>
+        <div class="demo-credenciais" id="demoCredenciais"></div>
+      </section>
+
+      <!-- Profissional -->
+      <section class="card form-card" id="telaQuem" aria-labelledby="tituloQuem" hidden>
+        <h2 class="section-title" id="tituloQuem">Quem está acessando?</h2>
+        <div class="choice-stack" id="opcoesQuem"></div>
+      </section>
+
+      <section class="card form-card" id="telaPainel" aria-live="polite" hidden>
+        <div class="session-head">
+          <div>
+            <p class="session-name" id="painelNome"></p>
+            <p class="session-sub" id="painelDetalhe"></p>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" id="btnSair">Sair</button>
+        </div>
+        <p class="faixa-teste" id="faixaTeste" hidden>MODO TESTE</p>
+        <div id="painelAreas"></div>
+      </section>
+
+      <!-- Gestão -->
+      <section class="card form-card" id="telaGestao" hidden>
+        <div class="session-head">
+          <div>
+            <p class="session-name" id="gestorNome"></p>
+            <p class="session-sub" id="gestorPerfil"></p>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" id="btnSairGestao">Sair</button>
+        </div>
+        <h2 class="section-title">Área</h2>
+        <div class="tab-toggle" id="areasGestao" role="group" aria-label="Área"></div>
+        <p class="session-sub" id="areaSelecionada"></p>
+        <p class="faixa-teste" id="faixaTesteGestao" hidden>MODO TESTE</p>
+      </section>
+
+      <section class="card form-card" id="telaRelatorio" aria-labelledby="tituloRelatorio" hidden>
+        <h2 class="section-title" id="tituloRelatorio">Relatório do ciclo</h2>
+        <div id="relatorioCiclo"></div>
+        <input class="sr-only" type="file" id="arquivoRelatorio" accept=".xlsx,.csv">
+        <label class="dropzone" id="zonaRelatorio" for="arquivoRelatorio">
+          <span class="dropzone-title">Arraste o relatório ou clique para escolher</span>
+          <span class="dropzone-hint" id="relatorioModelo"></span>
+        </label>
+        <p class="progress-text" id="relatorioStatus" aria-live="polite"></p>
+        <div id="conferencia" aria-live="polite"></div>
+        <div id="okExtras"></div>
+        <button type="button" class="btn btn-primary btn-block" id="btnOk" hidden>Publicar (OK)</button>
+      </section>
+
+      <section class="card form-card" id="telaEnvios" aria-labelledby="tituloEnvios" hidden>
+        <div class="session-head">
+          <h2 class="section-title" id="tituloEnvios">Envio de NF</h2>
+          <button type="button" class="btn btn-outline btn-sm" id="btnAtualizarEnvios">Atualizar</button>
+        </div>
+        <div id="enviosResumo"></div>
+        <div id="enviosLista" aria-live="polite"></div>
+      </section>
+
+      <section class="card form-card" id="telaPublicado" aria-labelledby="tituloPublicado" hidden>
+        <h2 class="section-title" id="tituloPublicado">Relação publicada</h2>
+        <div id="publicadoResumo"></div>
+        <div class="publicado-acoes" id="publicadoAcoes"></div>
+        <div id="publicadoRelacao"></div>
+      </section>
+
+      <section class="card form-card" id="telaDesbloqueio" aria-labelledby="tituloDesbloqueio" hidden>
+        <div class="session-head">
+          <h2 class="section-title" id="tituloDesbloqueio">CPFs bloqueados</h2>
+          <button type="button" class="btn btn-outline btn-sm" id="btnAtualizarBloqueados">Atualizar</button>
+        </div>
+        <ul class="bloqueio-list" id="listaBloqueados"></ul>
+      </section>
+
+    </main>
+
+    <footer class="footer">
+      <span id="demoRodape">MediQuo · Portal de NF</span> · <span id="yearFooter"></span>
+    </footer>
+  </div>
+
+  <!-- Seletor de arquivo simulado -->
+  <div class="demo-modal" id="demoSeletor" role="dialog" aria-modal="true" aria-labelledby="demoSeletorTitulo" hidden>
+    <div class="demo-modal-caixa">
+      <div class="demo-modal-topo">
+        <h2 class="section-title" id="demoSeletorTitulo">Escolher arquivo</h2>
+        <button type="button" class="btn btn-outline btn-sm" id="demoSeletorFechar">Cancelar</button>
+      </div>
+      <p class="session-sub">Arquivos de exemplo (fictícios). Nada sai do navegador.</p>
+      <ul class="demo-arquivos" id="demoArquivos"></ul>
+    </div>
+  </div>
+
+</body>
+</html>

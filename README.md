@@ -181,6 +181,9 @@ assets/js/
   export/csv-export.js         Relatório CSV (Excel pt-BR)
 tools/import-map-hash.mjs      Gera o hash CSP do import map
 exemplos/                      PDFs de teste (não vão para o deploy)
+demo/index.html                Demonstração para reunião (/demo/): telas reais do portal e da gestão
+                               com servidor simulado (assets/js/demo/, assets/css/demo.css). Dados fictícios,
+                               nada é enviado. Roteiro de 22 passos; teclas ← → navegam, H oculta o roteiro.
 ```
 
 ---
