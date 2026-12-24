@@ -57,7 +57,8 @@ O navegador chama o Web App direto (sem funções na Vercel e sem segredos na Ve
 ```
 PDF ──► file-guard (extensão, tamanho, assinatura %PDF-)
     ──► pdf.js: texto digital por página, reconstruído em linhas (x/y)
-         └─ página sem texto (escaneada)? ──► render em canvas ──► Tesseract.js (por)
+         └─ página sem texto (escaneada)? ──► render em canvas ──► limpeza (fundo cinza → branco,
+            linhas da grade apagadas; core/image-preprocess.js) ──► Tesseract.js (por)
          └─ cada linha guarda também a posição x das colunas (rótulo × valor em grade)
     ──► recorte da seção do TOMADOR (cabeçalho de início/fim)
     ──► verificações por campo + competência × emissão

@@ -6,6 +6,7 @@
 import { LIMITS } from '../config/app.js';
 import { AppError, ERROR_CODES } from './errors.js';
 import { readVerifiedPdfBytes } from './file-guard.js';
+import { cleanCanvasForOcr } from './image-preprocess.js';
 import { createLogger } from './logger.js';
 import { recognizeCanvas } from './ocr.js';
 import {
@@ -63,6 +64,7 @@ const readPageWithOcr = async (page, pageNumber, onProgress) => {
   onProgress({ label: `Preparando OCR (pág. ${pageNumber})` });
   const canvas = await renderPageToCanvas(page, LIMITS.ocrTargetWidthPx);
   try {
+    cleanCanvasForOcr(canvas);
     const text = await recognizeCanvas(canvas, (ratio) => {
       onProgress({ label: `OCR pág. ${pageNumber} — ${Math.round(ratio * 100)}%` });
     });
