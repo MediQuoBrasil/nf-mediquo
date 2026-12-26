@@ -185,6 +185,9 @@ exemplos/                      PDFs de teste (não vão para o deploy)
 demo/index.html                Demonstração para reunião (/demo/): telas reais do portal e da gestão
                                com servidor simulado (assets/js/demo/, assets/css/demo.css). Dados fictícios,
                                nada é enviado. Roteiro de 22 passos; teclas ← → navegam, H oculta o roteiro.
+apresentacao/index.html        Apresentação do processo ao financeiro (/apresentacao/): 11 cenas, setas ← → navegam.
+                               Telas e verificador reais com dados fictícios (assets/js/apresentacao/,
+                               assets/css/apresentacao.css). O simulador gera um PDF e passa pelo `analisarNf`.
 ```
 
 ---

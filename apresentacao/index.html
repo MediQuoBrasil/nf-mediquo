@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Como funciona o novo processo de notas fiscais dos profissionais de saúde da MediQuo.">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <title>Novo processo de notas fiscais | MediQuo</title>
+  <link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700&family=Outfit:wght@500;600;700&display=swap">
+  <link rel="stylesheet" href="/assets/css/style.css?v=13">
+  <link rel="stylesheet" href="/assets/css/apresentacao.css?v=1">
+  <script type="importmap">
+{
+  "imports": {
+    "pdfjs-dist": "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs",
+    "tesseract.js": "https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.esm.min.js"
+  },
+  "integrity": {
+    "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs": "sha384-+0ti2moQlmLN7WZHE2RHIf5lV8hHxhxEalN0il3YZceG26fUPyOkR0hp9daxk1i7",
+    "https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.esm.min.js": "sha384-C+b3kNXqc/kbk8HRFKxpQIN52IuwyPg1zTyLFtZb3cvnSIRHL6+4p+cwjkQA/jLS"
+  }
+}
+  </script>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <script type="module" src="/assets/js/apresentacao/main.js?v=1"></script>
+</head>
+<body class="ap">
+
+  <header class="nav">
+    <a class="nav-logo" href="#abertura" aria-label="Voltar ao início"><img src="/assets/img/mediquo-branco.png" alt="MediQuo" width="112" height="23"></a>
+    <p class="nav-titulo" id="navTitulo"></p>
+    <details class="nav-sumario" id="navSumario">
+      <summary>Sumário</summary>
+      <ol id="navLista"></ol>
+    </details>
+    <div class="nav-setas">
+      <button type="button" id="navAnterior" aria-label="Cena anterior" title="Tecla ←"><svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="15 5 8 12 15 19"/></svg></button>
+      <span id="navConta"></span>
+      <button type="button" id="navProxima" aria-label="Próxima cena" title="Tecla →"><svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 5 16 12 9 19"/></svg></button>
+    </div>
+  </header>
+
+  <main>
+
+    <section class="abertura" id="abertura" data-cena="Abertura">
+      <div class="abertura-grade">
+        <div class="abertura-texto">
+          <h1>A nota com erro agora é barrada antes de chegar ao financeiro</h1>
+          <p>O profissional envia a nota no portal, o sistema confere na hora e o e-mail com tudo sai sozinho no dia 26. Para a gestão, sobraram duas etapas.</p>
+          <p class="abertura-dica">Use as setas ← e → do teclado para passar de uma parte a outra. As telas funcionam: clique à vontade, os dados são fictícios.</p>
+        </div>
+        <div class="acoes">
+          <div class="acoes-topo">
+            <div class="tab-toggle" id="aberturaProcesso" role="group" aria-label="Processo"></div>
+            <p class="acoes-total" aria-live="polite"><strong id="aberturaTotal"></strong> ações manuais da gestão por mês</p>
+          </div>
+          <div class="acoes-campo" id="aberturaCampo"></div>
+          <label class="acoes-controle" for="aberturaPessoas">
+            <span>Área com <strong id="aberturaPessoasValor"></strong> profissionais</span>
+            <input type="range" id="aberturaPessoas" min="5" max="40" value="30">
+          </label>
+          <p class="acoes-nota">Cada quadradinho é uma ação. A cobrança de quem atrasava, também manual, não está na conta.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="cena" id="etapas" data-cena="O que mudou em cada etapa">
+      <header class="cena-topo">
+        <h2>Onde o processo antigo podia falhar, e o que acontece agora</h2>
+        <p>Cada etapa manual era uma chance de esquecer, baixar errado ou anexar faltando. Das seis, só a primeira continua com a gestão.</p>
+      </header>
+      <div class="quadro-rolagem">
+        <table class="quadro quadro-etapas">
+          <thead><tr><th scope="col">Etapa antiga</th><th scope="col">O que podia dar errado</th><th scope="col">Como é agora</th></tr></thead>
+          <tbody>
+            <tr>
+              <th scope="row">Fazer o relatório de notas</th>
+              <td>Divergência com o cadastro só aparecia depois.</td>
+              <td><strong>Continua com a gestão.</strong> O sistema confere a planilha com o cadastro e mostra os avisos antes de publicar.</td>
+            </tr>
+            <tr>
+              <th scope="row">Enviar o print do relatório a cada um, por WhatsApp</th>
+              <td>A imagem não subia ou a conversa era apagada. O profissional ficava sem saber o valor da nota.</td>
+              <td><strong>Cada um abre o próprio relatório no portal,</strong> quando quiser, com o valor e o detalhe dos dias.</td>
+            </tr>
+            <tr>
+              <th scope="row">Receber as notas por WhatsApp e baixar uma a uma</th>
+              <td>Um download falhava e a nota ficava de fora.</td>
+              <td><strong>O profissional anexa no portal</strong> e o arquivo vai direto para a pasta do mês, já com nome padronizado.</td>
+            </tr>
+            <tr>
+              <th scope="row">Subir as notas no verificador</th>
+              <td>Dependia de alguém lembrar. Imposto errado chegava ao financeiro, e o valor era conferido no olho.</td>
+              <td><strong>A conferência roda no envio.</strong> Tomador, competência, impostos, ISS e valor. Com erro, a nota não entra.</td>
+            </tr>
+            <tr>
+              <th scope="row">Anexar tudo e enviar o e-mail até 18h do dia 26</th>
+              <td>Uma nota podia ser esquecida entre dezenas de anexos.</td>
+              <td><strong>O sistema monta e envia o e-mail</strong> com todas as notas aceitas, a planilha e os relatórios.</td>
+            </tr>
+            <tr>
+              <th scope="row">Cobrar quem não enviou, conferindo um a um</th>
+              <td>A cobrança dependia de tempo e de atenção.</td>
+              <td><strong>Lembrete automático todos os dias,</strong> para o profissional e para a contabilidade.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="cena" id="calendario" data-cena="O ciclo dia a dia">
+      <header class="cena-topo">
+        <h2>O ciclo dia a dia</h2>
+        <p>Clique em uma data para ver o que cada lado faz. O exemplo é o ciclo de dezembro.</p>
+      </header>
+      <ol class="cal-marcos" id="calMarcos"></ol>
+      <dl class="quadro cal-quadro" aria-live="polite">
+        <div><dt>Gestão da saúde</dt><dd id="calGestao"></dd></div>
+        <div><dt>Profissional e contabilidade</dt><dd id="calProfissional"></dd></div>
+        <div class="cal-financeiro"><dt>Financeiro</dt><dd id="calFinanceiro"></dd></div>
+      </dl>
+    </section>
+
+    <section class="cena" id="gestao" data-cena="A gestão publica o relatório">
+      <header class="cena-topo">
+        <h2>As duas etapas da gestão</h2>
+        <p>Esta é a tela da gestão. Clique na área de envio para carregar o relatório de exemplo.</p>
+      </header>
+      <div class="dupla dupla-tela-direita">
+        <div class="lado">
+          <ol class="passos" id="gestaoPassos">
+            <li><strong>Enviar a planilha</strong><span>O sistema lê o arquivo, soma os valores e compara os nomes com o cadastro.</span></li>
+            <li><strong>Conferir e publicar</strong><span>Os avisos mostram quem está sem cadastro ou com valor zerado. O botão de publicar fica no fim da lista e pede dois cliques.</span></li>
+          </ol>
+          <h3 class="registro-titulo">Depois disso, o sistema segue sozinho</h3>
+          <ul class="registro" id="gestaoRegistro" aria-live="polite"></ul>
+          <button type="button" class="btn btn-outline btn-sm" id="gestaoRecomecar">Recomeçar</button>
+        </div>
+        <div class="tela" data-theme="dark">
+          <p class="tela-endereco">nf-mediquo.vercel.app/gestao/</p>
+          <div class="tela-corpo container-stack" id="gestaoJanela" tabindex="0" role="region" aria-label="Tela da gestão">
+            <section class="card" id="telaRelatorio" aria-labelledby="tituloRelatorio" hidden>
+              <h3 class="section-title" id="tituloRelatorio">Relatório do ciclo</h3>
+              <div id="relatorioCiclo"></div>
+              <input class="sr-only" type="file" id="arquivoRelatorio" accept=".xlsx,.csv">
+              <label class="dropzone" id="zonaRelatorio" for="arquivoRelatorio">
+                <span class="dropzone-title">Arraste o relatório ou clique para escolher</span>
+                <span class="dropzone-hint" id="relatorioModelo"></span>
+              </label>
+              <p class="progress-text" id="relatorioStatus" aria-live="polite"></p>
+              <div id="conferencia" aria-live="polite"></div>
+              <div id="okExtras"></div>
+              <button type="button" class="btn btn-primary btn-block" id="btnOk" hidden>Publicar (OK)</button>
+            </section>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="cena" id="whatsapp" data-cena="Os avisos por WhatsApp">
+      <header class="cena-topo">
+        <h2>Os avisos saem sozinhos, e param quando a nota chega</h2>
+        <p>São três mensagens. Todas levam o prazo, o link do portal e os dados certos do tomador.</p>
+      </header>
+      <div class="dupla dupla-zap">
+        <div class="lado">
+          <div class="tab-toggle" id="zapAbas" role="group" aria-label="Mensagem"></div>
+          <dl class="ficha">
+            <div><dt>Quando sai</dt><dd id="zapQuando"></dd></div>
+            <div><dt>Quem recebe</dt><dd id="zapQuem"></dd></div>
+            <div><dt>Contabilidade</dt><dd>Recebe os mesmos avisos no número dela, quando o cadastro do profissional indica.</dd></div>
+            <div><dt>Quando para</dt><dd>Assim que a nota é aceita. Uma nota com erro não interrompe os lembretes.</dd></div>
+          </dl>
+        </div>
+        <div class="zap">
+          <p class="zap-topo">MediQuo</p>
+          <div class="zap-conversa" id="zapConversa" tabindex="0" role="region" aria-label="Mensagem de WhatsApp"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="cena" id="relatorio" data-cena="O relatório do profissional">
+      <header class="cena-topo">
+        <h2>O profissional vê o valor exato da nota, sem depender de print</h2>
+        <p>O relatório fica no portal durante todo o ciclo. É o mesmo valor que o sistema vai exigir na nota, até os centavos.</p>
+      </header>
+      <div class="dupla dupla-tela-esquerda">
+        <div class="tela" data-theme="dark">
+          <p class="tela-endereco">nf-mediquo.vercel.app</p>
+          <div class="tela-corpo" tabindex="0" role="region" aria-label="Relatório do profissional">
+            <div class="card">
+              <p class="session-name">Olá, Ana Ribeiro</p>
+              <p class="session-sub">Psicologia · acesso como Profissional</p>
+              <div id="relatorioProf"></div>
+            </div>
+          </div>
+        </div>
+        <dl class="ficha">
+          <div><dt>Valor final</dt><dd>O total que precisa estar na nota, já com adições e descontos.</dd></div>
+          <div><dt>Ajuste com motivo</dt><dd>Aqui, R$ 30,00 a menos por uma falta em 02/12. Quem emite sabe o porquê da diferença.</dd></div>
+          <div><dt>Dias da vigência</dt><dd>Horas e valor de cada dia, com o dia do ajuste em destaque. Na clínica geral, a lista é de plantões.</dd></div>
+          <div><dt>Para o financeiro</dt><dd>O mesmo relatório vira um PDF por profissional e chega junto no e-mail do dia 26.</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="cena cena-simulador" id="simulador" data-cena="Simulador: a nota errada">
+      <header class="cena-topo">
+        <h2>Erre uma nota e veja o portal segurar</h2>
+        <p id="simGuia" aria-live="polite"></p>
+      </header>
+      <ol class="sim-passos" id="simPassos">
+        <li>Enviar a nota com erro</li>
+        <li>Tentar só a corrigida</li>
+        <li>Enviar a cancelada</li>
+        <li>Enviar a corrigida</li>
+      </ol>
+      <div class="dupla dupla-simulador">
+        <div class="bancada">
+          <div class="chips" id="simErros" role="group" aria-label="Erros da nota"></div>
+          <div class="tab-toggle" id="simNotas" role="group" aria-label="Nota a enviar" hidden></div>
+          <div class="bancada-acoes">
+            <button type="button" class="btn btn-primary" id="simEnviar">Enviar esta nota ao portal</button>
+            <button type="button" class="btn btn-outline" id="simRecomecar">Recomeçar</button>
+          </div>
+          <div id="simPapel"></div>
+        </div>
+        <div class="tela" data-theme="dark">
+          <p class="tela-endereco">nf-mediquo.vercel.app</p>
+          <div class="tela-corpo container-stack" id="simJanela" tabindex="0" role="region" aria-label="Portal do profissional">
+            <section class="card" id="telaPainel" aria-live="polite" hidden>
+              <div class="session-head">
+                <div>
+                  <p class="session-name" id="painelNome"></p>
+                  <p class="session-sub" id="painelDetalhe"></p>
+                </div>
+                <button type="button" class="btn btn-outline btn-sm" id="btnSair">Sair</button>
+              </div>
+              <p class="faixa-teste" id="faixaTeste" hidden>MODO TESTE</p>
+              <div id="painelAreas"></div>
+            </section>
+          </div>
+        </div>
+      </div>
+      <div class="sim-registro">
+        <h3 class="registro-titulo">O que o sistema grava</h3>
+        <ul class="registro" id="simRegistro" aria-live="polite"></ul>
+      </div>
+      <p class="rodape-cena">A conferência aqui é a mesma do portal em produção, rodando no seu navegador. Dá até para arrastar o PDF de uma nota real para a área de envio: o arquivo não sai do seu computador.</p>
+    </section>
+
+    <section class="cena" id="regras" data-cena="As cinco conferências">
+      <header class="cena-topo">
+        <h2>Cinco conferências em toda nota</h2>
+        <p>O verificador antigo olhava três e dependia de alguém subir o arquivo. As outras duas chegavam ao financeiro ou ficavam no olho da gestão.</p>
+      </header>
+      <div class="quadro-rolagem">
+        <table class="quadro quadro-regras">
+          <thead><tr><th scope="col">Conferência</th><th scope="col">O que a nota precisa ter</th><th scope="col">Antes</th><th scope="col">Agora</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Tomador</th><td>Razão social, CNPJ e endereço da MediQuo em Belo Horizonte.</td><td>Se alguém subisse no verificador</td><td class="sim">Em todo envio</td></tr>
+            <tr><th scope="row">Competência</th><td>Mesmo mês e ano da data de emissão.</td><td>Se alguém subisse no verificador</td><td class="sim">Em todo envio</td></tr>
+            <tr><th scope="row">ISS</th><td>ISS retido quando o CNPJ do prestador é de Belo Horizonte.</td><td>Se alguém subisse no verificador</td><td class="sim">Em todo envio</td></tr>
+            <tr class="novo"><th scope="row">Impostos federais</th><td>PIS 0,65%, COFINS 3%, CSLL 1% e IRRF 1,5%, somando 6,15%, conforme a planilha de cálculo. Nota marcada como “não retido” é aceita.</td><td class="nao">Chegava ao financeiro</td><td class="sim">Em todo envio</td></tr>
+            <tr class="novo"><th scope="row">Valor</th><td>Igual ao valor final do relatório, sem tolerância de centavos.</td><td class="nao">Gestão batia um a um</td><td class="sim">Em todo envio</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h3 class="subtitulo">O portal também recusa, sem reter a nota</h3>
+      <ul class="recusas">
+        <li><strong>Arquivo que não é nota fiscal</strong><span>Um comprovante ou outro PDF qualquer.</span></li>
+        <li><strong>Nota repetida</strong><span>A mesma nota já registrada antes.</span></li>
+        <li><strong>Nota escaneada com dúvida na leitura</strong><span>Pede o PDF original da prefeitura.</span></li>
+        <li><strong>Nota de outra área</strong><span>Quem atua em duas áreas recebe a indicação do botão certo.</span></li>
+      </ul>
+    </section>
+
+    <section class="cena" id="acompanhamento" data-cena="A gestão acompanha os envios">
+      <header class="cena-topo">
+        <h2>A gestão sabe quem falta, a qualquer momento</h2>
+        <p id="acompNota" aria-live="polite"></p>
+      </header>
+      <div class="tab-toggle tab-toggle-quebra" id="acompMomentos" role="group" aria-label="Momento do ciclo"></div>
+      <div class="tela" data-theme="dark">
+        <p class="tela-endereco">nf-mediquo.vercel.app/gestao/</p>
+        <div class="tela-corpo tela-corpo-livre container-stack">
+          <section class="card" id="telaEnvios" aria-labelledby="tituloEnvios" hidden>
+            <div class="session-head">
+              <h3 class="section-title" id="tituloEnvios">Envio de NF</h3>
+              <button type="button" class="btn btn-outline btn-sm" id="btnAtualizarEnvios">Atualizar</button>
+            </div>
+            <div id="enviosResumo"></div>
+            <div id="enviosLista"></div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <section class="cena" id="email" data-cena="O e-mail que o financeiro recebe">
+      <header class="cena-topo">
+        <h2>O e-mail que chega ao financeiro</h2>
+        <p id="emailQuando" aria-live="polite"></p>
+      </header>
+      <div class="tab-toggle" id="emailAbas" role="group" aria-label="E-mail"></div>
+      <article class="email">
+        <h3 class="email-assunto" id="emailAssunto"></h3>
+        <div class="email-meta">
+          <p><strong>Portal de NF da MediQuo</strong><span>para nfe@mediquo.com.br</span></p>
+          <time id="emailHora"></time>
+        </div>
+        <p class="email-corpo" id="emailCorpo"></p>
+        <p class="email-qtd" id="emailQtd"></p>
+        <ul class="email-anexos" id="emailAnexos"></ul>
+      </article>
+      <p class="rodape-cena">É um e-mail por área. Se os anexos passarem de 24 MB, ele sai em partes, numeradas no assunto.</p>
+    </section>
+
+    <section class="cena" id="financeiro" data-cena="O que muda para o financeiro">
+      <header class="cena-topo">
+        <h2>O que muda para o financeiro</h2>
+      </header>
+      <dl class="quadro ganhos">
+        <div><dt>Imposto e valor já conferidos</dt><dd>A nota que chega já passou pelas cinco conferências. Nota retida com erro nunca vai no e-mail.</dd></div>
+        <div><dt>Um horário só</dt><dd>O e-mail sai logo depois das 18h do dia 26, sem depender de quem está de plantão na gestão.</dd></div>
+        <div><dt>Lista de quem falta</dt><dd>O corpo do e-mail já diz quem não enviou e quem tem exceção justificada.</dd></div>
+        <div><dt>Arquivos com nome padrão</dt><dd>Nome, número da nota e valor: “ANA - NF 27 - 3.330,00.pdf”.</dd></div>
+        <div><dt>Tudo guardado</dt><dd>Notas, planilha e relatórios ficam no Google Drive, separados por área e por mês.</dd></div>
+        <div><dt>Histórico de cada envio</dt><dd>Quem enviou, quando e qual foi o resultado, inclusive das notas recusadas.</dd></div>
+      </dl>
+
+      <h3 class="subtitulo">Perguntas que podem surgir</h3>
+      <div class="perguntas">
+        <details><summary>E se a nota chegar depois das 18h do dia 26?</summary><p>O portal aceita até as 23h50 do último dia do mês, marcada como atrasada. Ela vai no e-mail “NFs em atraso”, separada, e fica fora do pagamento regular.</p></details>
+        <details><summary>E se o sistema recusar uma nota que está certa?</summary><p>Um administrador libera a nota pelo menu do sistema. O profissional envia o mesmo PDF de novo, sem precisar cancelar, e a liberação fica registrada.</p></details>
+        <details><summary>Nota com imposto “não retido” passa?</summary><p>Passa. É a regra que está valendo hoje. Quando há retenção, cada imposto precisa bater com a planilha de cálculo.</p></details>
+        <details><summary>E se a prefeitura estiver fora do ar no dia 26?</summary><p>A gestão registra uma exceção com o motivo. O nome sai da lista de atrasados do e-mail e aparece logo abaixo, com a justificativa. A nota segue depois, em resposta ao mesmo e-mail.</p></details>
+        <details><summary>E se o e-mail automático falhar?</summary><p>O administrador recebe um alerta com o link da pasta do mês e envia por ela. As notas já estão todas lá.</p></details>
+        <details><summary>O que ainda depende de pessoas?</summary><p>O relatório de horas e a conferência antes de publicar continuam com a gestão. É desse valor que sai a cobrança de centavos na nota, então ele precisa estar certo.</p></details>
+      </div>
+      <p class="links-finais">
+        <a class="btn btn-primary" href="/demo/">Abrir a demonstração completa do portal</a>
+        <a class="btn btn-outline" href="#abertura">Voltar ao início</a>
+      </p>
+    </section>
+
+  </main>
+</body>
+</html>
