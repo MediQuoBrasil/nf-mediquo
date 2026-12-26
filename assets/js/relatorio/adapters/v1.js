@@ -16,6 +16,8 @@ import { ErroPlanilha, paraCentavos, serieParaIso } from '../xlsx-reader.js';
 
 const ABAS_IGNORADAS = Object.freeze(['GERAL', 'CNPJ']);
 const LINHAS_DIAS = Object.freeze({ inicio: 3, fim: 33 });
+/** Fim da vigência na "Geral": a coluna muda com a mesclagem (Psicologia: D2; Medicina veterinária: E2). */
+const CELULAS_FIM_VIGENCIA = Object.freeze(['C2', 'D2', 'E2', 'F2']);
 
 /**
  * @param {Aba} aba
@@ -132,7 +134,14 @@ const lerAbaIndividual = (aba, avisos) => {
 };
 
 /**
- * Confere a aba "Geral" (vigência B2/D2, total C3 e a lista A18:B).
+ * Fim da vigência na aba "Geral": a primeira data à direita de B2; sem data → ''.
+ * @param {Aba} geral
+ * @returns {string}
+ */
+const fimVigenciaGeral = (geral) => CELULAS_FIM_VIGENCIA.map((ref) => dataIso(geral, ref)).find(Boolean) ?? '';
+
+/**
+ * Confere a aba "Geral" (vigência em B2 e na próxima data da linha 2, total C3 e a lista A18:B).
  * @param {Aba|undefined} geral
  * @param {RelatorioNormalizado['profissionais']} profissionais
  * @param {{inicio: string, fim: string}} vigencia
@@ -144,7 +153,7 @@ const conferirGeral = (geral, profissionais, vigencia, avisos) => {
     avisos.push({ codigo: 'SEM_GERAL', profissional: '', mensagem: 'Aba "Geral" não encontrada' });
     return;
   }
-  if (dataIso(geral, 'B2') !== vigencia.inicio || dataIso(geral, 'D2') !== vigencia.fim) {
+  if (dataIso(geral, 'B2') !== vigencia.inicio || fimVigenciaGeral(geral) !== vigencia.fim) {
     avisos.push({ codigo: 'GERAL_VIGENCIA', profissional: '', mensagem: 'Vigência da aba Geral diferente das abas individuais' });
   }
   const soma = profissionais.reduce((acc, p) => acc + p.valorFinalCentavos, 0);
