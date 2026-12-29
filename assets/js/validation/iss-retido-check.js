@@ -1,7 +1,7 @@
 /**
- * @file Regra do ISS: quando o PRESTADOR é de Belo Horizonte/MG, o ISS tem de
- * estar retido pelo tomador. Para prestadores de outros municípios a retenção
- * não é exigida (o resultado é informativo).
+ * @file Regra do ISS, conforme o município do PRESTADOR:
+ *  - Belo Horizonte/MG: o ISS tem de estar retido pelo tomador;
+ *  - qualquer outro município: o ISS não pode estar retido.
  *
  * Formatos reconhecidos para a retenção:
  *  - DANFSe Nacional: "Retenção do ISSQN" → "Não Retido" / "Retido pelo Tomador";
@@ -36,6 +36,9 @@ const LABEL = 'ISS retido';
 /** @type {Readonly<Record<IssRetention, string>>} */
 const RETENTION_DISPLAY = Object.freeze({ retido: 'Retido', 'nao-retido': 'Não retido' });
 
+/** Regra completa, para quando o município do prestador não foi lido. */
+const EXPECTED_UNKNOWN_CITY = `Retido se o prestador for de ${ISS_RETENTION_CITY.display}; não retido se for de outro município`;
+
 /**
  * Fábrica de resultado no formato de `FieldCheck`.
  * @param {CheckStatus} status
@@ -54,7 +57,7 @@ const makeResult = (status, expected, found, note) => ({
  * @returns {IssRetention|null} `null` = não é um valor deste campo.
  */
 export const parseIssRetention = (text) => {
-  const upper = toUpperAscii(text).replace(/^[\s:.]+/, '').trim();
+  const upper = toUpperAscii(text).replace(/^(?:\(R\$\)|[\s:.])+/, '').trim();
   if (/\(\s*X\s*\)\s*SIM\b/.test(upper)) return 'retido';
   if (/\(\s*X\s*\)\s*NAO\b/.test(upper)) return 'nao-retido';
   if (/\bNAO\s+RETID/.test(upper) || /^NAO\b/.test(upper)) return 'nao-retido';
@@ -89,9 +92,9 @@ export const checkIssRetido = ({ lines, rows, isOcr }) => {
   if (!city.sectionFound) {
     return makeResult(
       'alerta',
-      `Retido, se o prestador for de ${ISS_RETENTION_CITY.display}`,
+      EXPECTED_UNKNOWN_CITY,
       found,
-      `Dados do prestador não localizados — se ele for de ${ISS_RETENTION_CITY.display}, o ISS precisa estar retido.`,
+      'Dados do prestador não localizados — confira no PDF o município dele e a retenção do ISS.',
     );
   }
 
@@ -99,29 +102,32 @@ export const checkIssRetido = ({ lines, rows, isOcr }) => {
   if (!city.isRetentionCity && isOcr && !city.fromLabel) {
     return makeResult(
       'alerta',
-      `Retido, se o prestador for de ${ISS_RETENTION_CITY.display}`,
+      EXPECTED_UNKNOWN_CITY,
       found,
-      `Município do prestador não lido pelo OCR — se for ${ISS_RETENTION_CITY.display}, o ISS precisa estar retido.`,
+      'Município do prestador não lido pelo OCR — confira no PDF o município dele e a retenção do ISS.',
     );
   }
 
-  if (!city.isRetentionCity) {
-    const where = city.display ? ` (prestador em ${city.display})` : '';
-    return makeResult('ok', `Não obrigatório${where}`, found, '');
-  }
+  /** @type {IssRetention} */
+  const required = city.isRetentionCity ? 'retido' : 'nao-retido';
+  const cityDisplay = city.isRetentionCity ? ISS_RETENTION_CITY.display : city.display;
+  const where = cityDisplay ? `em ${cityDisplay}` : `fora de ${ISS_RETENTION_CITY.display}`;
+  const expected = `${RETENTION_DISPLAY[required]} (prestador ${where})`;
 
-  const expected = `Retido (prestador em ${ISS_RETENTION_CITY.display})`;
-  if (retention === 'retido') return makeResult('ok', expected, found, '');
+  if (retention === required) return makeResult('ok', expected, found, '');
   if (retention === null) {
     return makeResult('alerta', expected, '', 'Campo de retenção do ISS não localizado — confira no PDF.');
   }
+  if (isOcr) {
+    return makeResult('alerta', expected, found, `OCR indica ISS ${found.toLowerCase()} — confira no PDF.`);
+  }
   return makeResult(
-    isOcr ? 'alerta' : 'erro',
+    'erro',
     expected,
     found,
-    isOcr
-      ? 'OCR indica ISS não retido — confira no PDF.'
-      : `Prestador de ${ISS_RETENTION_CITY.display}: reemita a nota com o ISS retido pelo tomador.`,
+    city.isRetentionCity
+      ? `Prestador de ${ISS_RETENTION_CITY.display}: reemita a nota com o ISS retido pelo tomador.`
+      : `Prestador fora de ${ISS_RETENTION_CITY.display}: reemita a nota com o ISS não retido.`,
   );
 };
 

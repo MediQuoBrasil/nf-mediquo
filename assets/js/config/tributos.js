@@ -6,7 +6,8 @@
  *    CSLL 1% · IRRF 1,5% · total 6,15%.
  *    Ex.: NF de R$ 1.000,00 → PIS 6,50 · COFINS 30,00 · CSLL 10,00 ·
  *    IRRF 15,00 · total 61,50 · líquido 938,50.
- *  - ISS: retenção obrigatória apenas quando o PRESTADOR é de Belo Horizonte/MG.
+ *  - ISS: retenção obrigatória quando o PRESTADOR é de Belo Horizonte/MG e
+ *    proibida quando é de qualquer outro município.
  *
  * Alíquotas em pontos-base (1% = 100) para o cálculo ser feito em centavos
  * inteiros, sem erro de ponto flutuante.
@@ -65,7 +66,7 @@ export const TOLERANCE_CENTS = Object.freeze({ item: 1, aggregate: 2 });
  */
 
 /**
- * Município cujo prestador é obrigado a ter o ISS retido pela MediQuo.
+ * Único município cujo prestador tem o ISS retido pela MediQuo (nos demais, não pode reter).
  * @type {Readonly<IssRetentionCity>}
  */
 export const ISS_RETENTION_CITY = Object.freeze({

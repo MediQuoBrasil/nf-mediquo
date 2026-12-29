@@ -62,7 +62,7 @@ PDF ──► file-guard (extensão, tamanho, assinatura %PDF-)
          └─ cada linha guarda também a posição x das colunas (rótulo × valor em grade)
     ──► recorte da seção do TOMADOR (cabeçalho de início/fim)
     ──► verificações por campo + competência × emissão
-         + retenções federais + ISS retido (prestador BH) ──► veredito
+         + retenções federais + ISS (retido só p/ prestador BH) ──► veredito
 ```
 
 | Campo | Obrigatório | Como é verificado |
@@ -79,7 +79,7 @@ PDF ──► file-guard (extensão, tamanho, assinatura %PDF-)
 | Competência | sim | Mesmo mês/ano da data de emissão da NFS-e (o dia pode diferir) — ver abaixo |
 | PIS · COFINS · CSLL · IRRF | se destacados | 0,65% · 3% · 1% · 1,5% do valor do serviço — ver abaixo |
 | Retenções federais (total) | sim* | 6,15% do valor do serviço (*não se aplica a optante do Simples Nacional) |
-| ISS retido | se prestador de BH | Prestador com endereço em Belo Horizonte/MG → ISS retido pelo tomador |
+| ISS retido | sim | Prestador com endereço em Belo Horizonte/MG → ISS retido pelo tomador; qualquer outro município → ISS **não** retido |
 
 **Status por campo:** `ok`, `erro` (divergente), `alerta` (grafia diferente ou leitura OCR inconclusiva → "Revisar") e `ausente` (campo opcional não informado — neutro).
 
@@ -121,7 +121,11 @@ Referência: planilha `Cálculo_Impostos.xlsx`. Os valores esperados são calcul
 
 ### ISS retido (frente 4)
 
-Somente quando o **prestador** tem endereço em **Belo Horizonte/MG** (nome do município ou código IBGE 3106200 na seção do prestador) a retenção do ISS é obrigatória. Para qualquer outro município, o resultado é apenas informativo.
+A regra depende do endereço do **prestador** (nome do município ou código IBGE 3106200 na seção do prestador):
+
+- **Belo Horizonte/MG:** o ISS **tem de estar retido**. Não retido = erro.
+- **Qualquer outro município:** o ISS **não pode estar retido**. Retido = erro.
+- **Campo de retenção não localizado**, município não lido ou divergência em leitura por OCR: "Revisar".
 
 - A seção do prestador vai do cabeçalho do prestador até o início da seção do tomador — o endereço da MediQuo (também em BH) nunca é confundido com o do prestador.
 - Formatos de retenção reconhecidos: "Retenção do ISSQN: Não Retido / Retido pelo Tomador" (DANFSe), "ISSQN a Reter ( ) Sim (X) Não", "ISS Retido (R$)" com valor, e a frase "o ISSQN … foi retido pelo Tomador".
@@ -130,6 +134,8 @@ Somente quando o **prestador** tem endereço em **Belo Horizonte/MG** (nome do m
 |---|---|
 | `ISS_errado.pdf` — prestador em BH, "Não Retido" | **Erro** em ISS retido |
 | `ISS_corrigido.pdf` — prestador em BH, "Retido pelo Tomador" | Sem erro |
+| `Tomador_errado.pdf` — prestador em Uberaba, ISS retido | **Erro** em ISS retido (além do tomador) |
+| `Competência_corrigido.pdf` — prestador em Congonhas, "Não Retido" | Sem erro |
 
 ### Rótulo × valor em layouts em grade
 

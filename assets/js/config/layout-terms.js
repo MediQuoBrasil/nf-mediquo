@@ -229,7 +229,7 @@ export const VALUE_LABELS = Object.freeze({
  * @type {Readonly<{issRetido: RegExp, simplesOptante: RegExp, simplesNaoOptante: RegExp}>}
  */
 export const FREE_TEXT_TERMS = Object.freeze({
-  issRetido: /\bISS(?:QN)?\b.{0,60}?\bFOI RETIDO\b|\bISS(?:QN)? RETIDO (?:NA FONTE|PELO TOMADOR)\b/,
+  issRetido: /\bISS(?:QN)?\b.{0,60}?(?<!\bNAO )\bFOI RETIDO\b|(?<!\bNAO )\bISS(?:QN)? RETIDO (?:NA FONTE|PELO TOMADOR)\b(?!(?: \|)? NAO\b)/,
   simplesOptante: /(?<!\bNAO )\bOPTANTE (?:DO|PELO) SIMPLES NACIONAL\b/,
   simplesNaoOptante: /\bNAO OPTANTE (?:DO|PELO) SIMPLES NACIONAL\b/,
 });

@@ -56,7 +56,12 @@ const CAMPO_POR_FRENTE = Object.freeze({
     naNota: c.found || NAO_APARECE,
     correto: c.expected,
   }),
-  ISS: (c) => ({
+  // O erro é sempre o oposto do exigido: retido fora de BH ou não retido em BH.
+  ISS: (c) => (c.found === 'Retido' ? {
+    campo: 'ISS',
+    naNota: 'ISS retido',
+    correto: `ISS não retido. O ISS só deve ser retido para CNPJ de endereço registrado em ${ISS_RETENTION_CITY.display}.`,
+  } : {
     campo: 'ISS',
     naNota: c.found === 'Não retido' ? 'ISS não retido' : (c.found || NAO_APARECE),
     correto: `ISS retido. O ISS sempre deve ser retido para CNPJ de endereço registrado em ${ISS_RETENTION_CITY.display}.`,

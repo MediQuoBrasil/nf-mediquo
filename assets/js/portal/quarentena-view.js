@@ -54,9 +54,9 @@ const TEXTO_DA_FRENTE = Object.freeze({
     explicacao: `Os impostos federais retidos na nota precisam ter o valor correto. Eles são calculados sobre o valor do serviço: ${REGRA_IMPOSTOS}`,
   },
   ISS: {
-    titulo: `Erro de ISS não retido para ${ISS_RETENTION_CITY.display}`,
-    explicacao: `O CNPJ da sua empresa tem endereço em ${ISS_RETENTION_CITY.display}. `
-      + 'Por isso, o ISS precisa estar retido na nota.',
+    titulo: 'Erro na retenção do ISS',
+    explicacao: `Se o CNPJ da sua empresa tem endereço em ${ISS_RETENTION_CITY.display}, o ISS precisa estar retido na nota. `
+      + 'Se o endereço é em qualquer outra cidade, o ISS não pode estar retido.',
   },
   Valor: {
     titulo: 'Erro no valor da nota fiscal',
